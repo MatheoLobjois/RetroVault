@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0e14" />
+  <title>RetroVault — Collection Jeux, Consoles & Collectors</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-badge">🎮</div>
+        <span>RetroVault</span>
+      </div>
+      <div class="stats-pill-group">
+        <span class="stat-pill owned">J'ai : <strong id="stat-owned">0</strong></span>
+        <span class="stat-pill missing">Manquants : <strong id="stat-missing">0</strong></span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- VUE EXPLORER -->
+    <section id="view-explore">
+      <div id="shared-banner" class="shared-banner hidden">
+        <div>
+          <strong>Liste de manquants partagée par <span id="shared-owner"></span></strong>
+          <div style="font-size:0.84rem;color:var(--text-secondary);">Consultation en lecture seule de sa wishlist</div>
+        </div>
+        <button id="btn-exit-shared" class="btn btn-ghost">Revenir à ma collection</button>
+      </div>
+
+      <div class="controls-bar">
+        <div class="search-row">
+          <input id="search-input" class="input-field search-input" type="search" placeholder="Rechercher Pokémon, Game Boy, Mega Drive, Atari, Collector..." />
+        </div>
+
+        <div class="filter-chips">
+          <button class="chip active" data-filter-status="all">Tout</button>
+          <button class="chip" data-filter-status="owned">✓ J'ai</button>
+          <button class="chip" data-filter-status="missing">☆ Manquants</button>
+          <span style="border-left:1px solid var(--border);margin:0 4px;"></span>
+          <button class="chip active" data-filter-category="all">Toutes catégories</button>
+          <button class="chip" data-filter-category="console">Consoles</button>
+          <button class="chip" data-filter-category="game">Jeux</button>
+          <button class="chip" data-filter-category="collector">★ Collectors</button>
+        </div>
+
+        <div class="filter-chips">
+          <button class="chip active" data-filter-brand="all">Tous constructeurs</button>
+          <button class="chip" data-filter-brand="Nintendo">Nintendo</button>
+          <button class="chip" data-filter-brand="Sega">Sega</button>
+          <button class="chip" data-filter-brand="Atari">Atari</button>
+          <button class="chip" data-filter-brand="Sony">Sony</button>
+          <button class="chip" data-filter-brand="Autre">Autre</button>
+        </div>
+      </div>
+
+      <div id="items-grid" class="items-grid"></div>
+
+      <div id="online-section" class="hidden" style="margin-top:28px;">
+        <h3 style="margin-bottom:12px;font-size:1.05rem;">Résultats Base Ouverte (RAWG.io)</h3>
+        <div id="online-grid" class="items-grid"></div>
+      </div>
+    </section>
+
+    <!-- VUE SAUVEGARDE -->
+    <section id="view-backup" class="hidden">
+      <div class="panel-card">
+        <h3>Partager ma liste de manquants</h3>
+        <p>Génère un lien URL autonome contenant uniquement tes jeux et consoles manquants. Tes amis peuvent l'ouvrir directement sur téléphone ou PC sans créer de compte.</p>
+        <button id="btn-share-link" class="btn btn-primary">🔗 Copier le lien des manquants</button>
+      </div>
+
+      <div class="panel-card">
+        <h3>Base de données ouverte & Profil</h3>
+        <p>Connecte gratuitement une clé API <a href="https://rawg.io/apidocs" target="_blank" rel="noopener" style="color:var(--accent);">RAWG.io</a> pour rechercher parmi +500 000 jeux et consoles dans l'onglet Explorer.</p>
+        <div class="form-group">
+          <label for="setting-owner">Nom affiché lors du partage</label>
+          <input id="setting-owner" class="input-field" type="text" placeholder="Ex: Alex" />
+        </div>
+        <div class="form-group">
+          <label for="setting-rawg">Clé API RAWG.io (optionnel)</label>
+          <input id="setting-rawg" class="input-field" type="password" placeholder="Colle ta clé API RAWG ici" />
+        </div>
+        <button id="btn-save-settings" class="btn btn-primary">Enregistrer</button>
+      </div>
+
+      <div class="panel-card">
+        <h3>Sauvegarde locale (JSON)</h3>
+        <p>Exporte l'intégralité de ta collection (y compris tes photos) ou restaure une sauvegarde sur un nouvel appareil.</p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <button id="btn-export-json" class="btn btn-ghost">⬇ Exporter JSON</button>
+          <label class="btn btn-ghost" style="cursor:pointer;">
+            ⬆ Importer JSON
+            <input id="import-json-input" type="file" accept="application/json" class="hidden" />
+          </label>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODALE PHOTO / AJOUT -->
+  <div id="scan-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <h3>Ajouter via Photo</h3>
+        <button id="btn-close-scan" class="btn btn-ghost">✕</button>
+      </div>
+
+      <div id="photo-preview" class="preview-box">
+        <span style="color:var(--text-muted);font-size:0.88rem;">Aperçu de la photo du jeu ou de la console</span>
+      </div>
+
+      <label class="btn btn-primary" style="width:100%;margin-bottom:14px;cursor:pointer;">
+        📷 Prendre en photo / Choisir une image
+        <input id="camera-input" type="file" accept="image/*" capture="environment" class="hidden" />
+      </label>
+
+      <form id="scan-form">
+        <div class="form-group">
+          <label for="item-title">Nom du jeu ou de la console *</label>
+          <input id="item-title" class="input-field" type="text" required placeholder="Ex: Pokémon Version Or, Game Boy Pocket..." />
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div class="form-group">
+            <label for="item-category">Type</label>
+            <select id="item-category" class="select-field">
+              <option value="game">Jeu</option>
+              <option value="console">Console</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="item-brand">Constructeur</label>
+            <select id="item-brand" class="select-field">
+              <option value="Nintendo">Nintendo</option>
+              <option value="Sega">Sega</option>
+              <option value="Atari">Atari</option>
+              <option value="Sony">Sony</option>
+              <option value="Autre">Autre</option>
+            </select>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div class="form-group">
+            <label for="item-platform">Plateforme</label>
+            <input id="item-platform" class="input-field" type="text" placeholder="Ex: Game Boy, SNES..." />
+          </div>
+          <div class="form-group">
+            <label for="item-status">Statut</label>
+            <select id="item-status" class="select-field">
+              <option value="owned">✓ J'ai</option>
+              <option value="missing">☆ Manquant</option>
+            </select>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div class="form-group">
+            <label for="item-year">Année (optionnel)</label>
+            <input id="item-year" class="input-field" type="number" placeholder="1999" />
+          </div>
+          <div class="form-group">
+            <label for="item-condition">État / Notes</label>
+            <input id="item-condition" class="input-field" type="text" placeholder="Boîte, Loose..." />
+          </div>
+        </div>
+
+        <label style="display:flex;align-items:center;gap:8px;margin:8px 0 16px;font-size:0.9rem;cursor:pointer;">
+          <input id="item-collector" type="checkbox" />
+          <span>Édition Collector / Limitée</span>
+        </label>
+
+        <button type="submit" class="btn btn-primary" style="width:100%;">Ajouter à ma collection</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- NAVIGATION BASSE : EXPLORER / PHOTO / SAUVEGARDE -->
+  <nav class="bottom-nav" aria-label="Navigation principale">
+    <button class="nav-item active" data-tab="explore">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <span>Explorer</span>
+    </button>
+
+    <button id="btn-open-scan" class="nav-scan-btn" aria-label="Prendre en photo un jeu ou une console" title="Prendre en photo">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+    </button>
+
+    <button class="nav-item" data-tab="backup">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+      <span>Sauvegarde</span>
+    </button>
+  </nav>
+
+  <div id="toast" class="toast"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
