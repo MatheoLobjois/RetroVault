@@ -1,5 +1,5 @@
 /**
- * App - Contrôleur principal connecté à la BD interne + API RAWG.io + Multi-utilisateur
+ * App - Contrôleur principal (BD interne + RAWG.io direct + Multi-utilisateur)
  */
 import { StorageService } from './services/StorageService.js';
 import { AuthService } from './services/AuthService.js';
@@ -56,7 +56,7 @@ function renderCard(item, mode = 'collection') {
     : '';
 
   let actionButtons = '';
-  if (mode === 'api') {
+  if (mode === 'catalog') {
     actionButtons = `
       <button class="btn btn-owned" data-add-status="owned">+ J'ai</button>
       <button class="btn btn-missing" data-add-status="missing">+ Manquant</button>
@@ -92,11 +92,11 @@ function renderCard(item, mode = 'collection') {
     </div>
   `;
 
-  if (mode === 'api') {
+  if (mode === 'catalog') {
     card.querySelectorAll('[data-add-status]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         await store.addOrSetStatus(item, btn.dataset.addStatus);
-        showToast(`Enregistré en BD (${btn.dataset.addStatus === 'owned' ? "J'ai" : 'Manquant'}) : ${item.title}`);
+        showToast(`Ajouté (${btn.dataset.addStatus === 'owned' ? "J'ai" : 'Manquant'}) : ${item.title}`);
       });
     });
   }
@@ -125,7 +125,6 @@ function render(state) {
   } else {
     exploreView.classList.add('hidden');
     backupView.classList.remove('hidden');
-    document.getElementById('setting-rawg').value = state.settings.rawgKey || '';
   }
 }
 
@@ -158,23 +157,21 @@ function renderExplore(state, merged) {
   const grid = document.getElementById('items-grid');
   grid.innerHTML = '';
   if (filtered.length === 0) {
-    grid.innerHTML = `<p style="color:var(--text-secondary);grid-column:1/-1;padding:20px;text-align:center;">Aucun élément correspondant dans la collection de ${escapeHTML(state.activeUser.name)}.</p>`;
+    grid.innerHTML = `<p style="color:var(--text-secondary);grid-column:1/-1;padding:20px;text-align:center;">Aucun élément dans ta collection actuelle pour ce filtre. Consulte les suggestions ci-dessous ou ajoute un élément.</p>`;
   } else {
     filtered.forEach((item) => grid.appendChild(renderCard(item, isShared ? 'shared' : 'collection')));
   }
 
-  // Section API en ligne (RAWG.io)
-  const apiSection = document.getElementById('api-section');
-  const apiGrid = document.getElementById('api-grid');
-  const apiNotice = document.getElementById('api-notice');
-
-  if (q.length >= 2 && (state.loadingApi || state.apiResults.length > 0 || state.apiError)) {
-    apiSection.classList.remove('hidden');
-    apiNotice.textContent = state.apiError || '';
-    apiGrid.innerHTML = state.loadingApi ? '<p style="color:var(--text-secondary)">Interrogation de l'API RAWG.io...</p>' : '';
-    state.apiResults.forEach((item) => apiGrid.appendChild(renderCard(item, 'api')));
+  const catalogSection = document.getElementById('catalog-section');
+  const catalogGrid = document.getElementById('catalog-grid');
+  if (q.length >= 2 && (state.loadingSearch || state.searchSuggestions.length > 0)) {
+    catalogSection.classList.remove('hidden');
+    catalogGrid.innerHTML = state.loadingSearch && state.searchSuggestions.length === 0
+      ? '<p style="color:var(--text-secondary)">Recherche en cours...</p>'
+      : '';
+    state.searchSuggestions.forEach((item) => catalogGrid.appendChild(renderCard(item, 'catalog')));
   } else {
-    apiSection.classList.add('hidden');
+    catalogSection.classList.add('hidden');
   }
 }
 
@@ -264,7 +261,7 @@ function bindEvents() {
       document.getElementById('new-user-name').value = '';
       document.getElementById('new-user-pin').value = '';
       closeUserModal();
-      showToast(`Compte "${created.name}" créé dans la BD interne !`);
+      showToast(`Compte "${created.name}" créé !`);
     } catch (err) {
       showToast(err.message);
     }
@@ -312,17 +309,17 @@ function bindEvents() {
     await store.addOrSetStatus(catItem, status, { condition, image: currentCapturedImage });
     closeScanModal();
     store.setTab('explore');
-    showToast(`"${title}" enregistré en BD !`);
+    showToast(`"${title}" enregistré !`);
   });
 
-  let apiTimer;
+  let searchTimer;
   document.getElementById('search-input').addEventListener('input', (e) => {
     const val = e.target.value;
     store.setFilter('search', val);
-    clearTimeout(apiTimer);
-    apiTimer = setTimeout(() => {
-      store.searchGamesApi(val);
-    }, 450);
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      store.searchCatalogAndApi(val);
+    }, 300);
   });
 
   document.querySelectorAll('[data-filter-status]').forEach((c) => {
@@ -341,7 +338,7 @@ function bindEvents() {
     const { action, id } = btn.dataset;
     if (action === 'toggle') {
       await store.toggleStatus(id);
-      showToast('Statut mis à jour en BD');
+      showToast('Statut mis à jour');
     } else if (action === 'delete') {
       await store.removeFromCollection(id);
       showToast('Retiré de la collection');
@@ -357,7 +354,7 @@ function bindEvents() {
     document.getElementById('list-text-input').value = text;
     const parsed = CollectionParserService.parseText(text);
     await store.importParsedList(parsed);
-    showToast(`${parsed.length} éléments enregistrés en BD depuis ${file.name} !`);
+    showToast(`${parsed.length} éléments importés depuis ${file.name} !`);
   });
 
   document.getElementById('btn-parse-text').addEventListener('click', async () => {
@@ -369,18 +366,13 @@ function bindEvents() {
     }
     await store.importParsedList(parsed);
     store.setTab('explore');
-    showToast(`${parsed.length} éléments enregistrés dans la BD de ${store.state.activeUser.name} !`);
+    showToast(`${parsed.length} éléments importés pour ${store.state.activeUser.name} !`);
   });
 
   document.getElementById('btn-share-link').addEventListener('click', async () => {
     const link = ShareService.encodeWishlist(store.getMergedCollection(), store.state.activeUser.name);
     await navigator.clipboard.writeText(link);
     showToast('Lien des manquants copié !');
-  });
-
-  document.getElementById('btn-save-settings').addEventListener('click', async () => {
-    await store.saveSettings({ rawgKey: document.getElementById('setting-rawg').value.trim() });
-    showToast('Clé API enregistrée en BD');
   });
 
   document.getElementById('btn-export-json').addEventListener('click', () => {

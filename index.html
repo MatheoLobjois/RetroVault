@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0b0e14" />
-  <title>RetroVault — BD Interne & API Jeux / Consoles</title>
+  <title>RetroVault — Collection Jeux, Consoles & Collectors</title>
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
@@ -39,7 +39,7 @@
 
       <div class="controls-bar">
         <div class="search-row">
-          <input id="search-input" class="input-field search-input" type="search" placeholder="Rechercher dans ta collection et interroger l'API RAWG.io..." />
+          <input id="search-input" class="input-field search-input" type="search" placeholder="Rechercher Zelda Skyward Sword, Pokémon, Game Boy, Collector..." />
         </div>
 
         <div class="filter-chips">
@@ -65,17 +65,16 @@
 
       <div id="items-grid" class="items-grid"></div>
 
-      <div id="api-section" class="hidden">
-        <h3 class="section-title">Résultats API RAWG.io (mis en cache dans la BD interne)</h3>
-        <div id="api-notice" style="font-size:0.85rem;color:var(--warning);margin-bottom:10px;"></div>
-        <div id="api-grid" class="items-grid"></div>
+      <div id="catalog-section" class="hidden">
+        <h3 class="section-title">Jeux & consoles trouvés (BD interne & RAWG.io)</h3>
+        <div id="catalog-grid" class="items-grid"></div>
       </div>
     </section>
 
     <section id="view-backup" class="hidden">
       <div class="panel-card">
         <h3>Importer une liste structurée (.txt / texte collé)</h3>
-        <p>Enregistre les jeux, consoles et collectors dans la BD interne avec leurs statuts <code>[X]</code> / <code>[ ]</code>.</p>
+        <p>Lit les sections <code>=== CONSOLE / PLATEFORME ===</code>, les cases <code>[X]</code> (possédé) et <code>[ ]</code> (manquant) pour jeux, consoles et collectors.</p>
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
           <label class="btn btn-ghost" style="cursor:pointer;">
             📄 Charger un fichier .txt
@@ -87,18 +86,8 @@
       </div>
 
       <div class="panel-card">
-        <h3>API ouverte de jeux (RAWG.io)</h3>
-        <p>Renseigne ta clé API <a href="https://rawg.io/apidocs" target="_blank" rel="noopener" style="color:var(--accent);">RAWG.io</a> pour rechercher en direct sur l'API et mettre les fiches en cache dans la BD interne.</p>
-        <div class="form-group">
-          <label for="setting-rawg">Clé API RAWG.io</label>
-          <input id="setting-rawg" class="input-field" type="password" placeholder="Clé API RAWG.io" />
-        </div>
-        <button id="btn-save-settings" class="btn btn-primary">Enregistrer en BD</button>
-      </div>
-
-      <div class="panel-card">
-        <h3>Partage des manquants & Export JSON</h3>
-        <p>Partage ta wishlist ou exporte la collection de l'utilisateur connecté.</p>
+        <h3>Partage des manquants & Sauvegarde JSON</h3>
+        <p>Partage ta liste de manquants via un lien ou exporte la collection de l'utilisateur connecté.</p>
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
           <button id="btn-share-link" class="btn btn-primary">🔗 Copier le lien des manquants</button>
           <button id="btn-export-json" class="btn btn-ghost">⬇ Exporter JSON</button>
@@ -111,7 +100,7 @@
   <div id="user-modal" class="modal-backdrop">
     <div class="modal-box">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-        <h3>Utilisateurs & Connexion (BD Interne)</h3>
+        <h3>Comptes & Connexion</h3>
         <button id="btn-close-users" class="btn btn-ghost">✕</button>
       </div>
 
@@ -126,7 +115,7 @@
       </div>
 
       <form id="create-user-form" class="panel-card" style="padding:14px;margin-bottom:0;">
-        <h4 style="margin-bottom:8px;font-size:0.95rem;">Créer un compte dans la BD interne</h4>
+        <h4 style="margin-bottom:8px;font-size:0.95rem;">Créer un nouvel utilisateur</h4>
         <div class="form-group">
           <label for="new-user-name">Nom d'utilisateur *</label>
           <input id="new-user-name" class="input-field" type="text" required placeholder="Ex: Alex" />
@@ -213,7 +202,7 @@
           <span>Édition Collector</span>
         </label>
 
-        <button type="submit" class="btn btn-primary" style="width:100%;">Enregistrer dans la BD interne</button>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Ajouter à la collection</button>
       </form>
     </div>
   </div>

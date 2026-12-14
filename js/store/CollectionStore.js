@@ -1,6 +1,6 @@
 /**
- * CollectionStore - Relie la base interne `catalog_db` (alimentée par seed + API RAWG)
- * et la collection de chaque utilisateur `user_collections`.
+ * CollectionStore - Relie la base interne `catalog_db` (seed + cache RAWG.io)
+ * et la collection personnelle de chaque utilisateur (`user_collections`).
  */
 export class CollectionStore {
   constructor(storage, catalogService, activeUser) {
@@ -11,9 +11,8 @@ export class CollectionStore {
       activeUser,
       catalog: [],
       userEntries: [],
-      apiResults: [],
-      loadingApi: false,
-      apiError: '',
+      searchSuggestions: [],
+      loadingSearch: false,
       sharedWishlist: null,
       activeTab: 'explore',
       filters: {
@@ -21,8 +20,7 @@ export class CollectionStore {
         status: 'all',    // 'all' | 'owned' | 'missing'
         category: 'all',  // 'all' | 'console' | 'game' | 'collector'
         brand: 'all'
-      },
-      settings: { rawgKey: '' }
+      }
     };
   }
 
@@ -60,9 +58,8 @@ export class CollectionStore {
 
   async #loadUserData(userId) {
     this.state.userEntries = await this.storage.getUserEntries(userId);
-    this.state.settings = await this.storage.getUserSettings(userId);
-    this.state.apiResults = [];
-    this.state.apiError = '';
+    this.state.searchSuggestions = [];
+    this.state.loadingSearch = false;
   }
 
   async switchUser(user) {
@@ -87,36 +84,43 @@ export class CollectionStore {
     this.#notify();
   }
 
-  async searchGamesApi(query) {
-    const q = String(query || '').trim();
+  /**
+   * Recherche directe :
+   * 1. Filtre immédiatement depuis la BD interne `catalog_db`
+   * 2. Interroge RAWG.io en direct et ajoute les trouvailles dans `catalog_db`
+   */
+  async searchCatalogAndApi(query) {
+    const q = String(query || '').trim().toLowerCase();
     if (q.length < 2) {
-      this.state.apiResults = [];
-      this.state.apiError = '';
+      this.state.searchSuggestions = [];
+      this.state.loadingSearch = false;
       this.#notify();
       return;
     }
 
-    const apiKey = this.state.settings.rawgKey;
-    if (!apiKey) {
-      this.state.apiResults = [];
-      this.state.apiError = 'Ajoute une clé API RAWG.io dans Sauvegarde pour interroger l'API en ligne.';
-      this.#notify();
-      return;
-    }
+    const ownedIds = new Set(this.state.userEntries.map((e) => e.itemId));
+    const localMatches = this.state.catalog.filter(
+      (c) => !ownedIds.has(c.id) && `${c.title} ${c.platform} ${c.brand}`.toLowerCase().includes(q)
+    );
 
-    this.state.loadingApi = true;
-    this.state.apiError = '';
+    this.state.searchSuggestions = localMatches;
+    this.state.loadingSearch = true;
     this.#notify();
 
-    try {
-      const apiItems = await this.catalogService.searchApiAndCache(q, apiKey);
-      this.state.catalog = await this.storage.getCatalog();
-      this.state.apiResults = apiItems;
-      this.state.loadingApi = false;
-    } catch (err) {
-      this.state.apiError = err.message || 'Erreur API';
-      this.state.loadingApi = false;
+    const apiItems = await this.catalogService.searchRawgDirect(q);
+    this.state.catalog = await this.storage.getCatalog();
+
+    const combined = [...localMatches];
+    const seenIds = new Set(combined.map((i) => i.id));
+    for (const item of apiItems) {
+      if (!ownedIds.has(item.id) && !seenIds.has(item.id)) {
+        seenIds.add(item.id);
+        combined.push(item);
+      }
     }
+
+    this.state.searchSuggestions = combined;
+    this.state.loadingSearch = false;
     this.#notify();
   }
 
@@ -136,6 +140,7 @@ export class CollectionStore {
     };
     await this.storage.saveUserEntry(entry);
     this.state.userEntries = await this.storage.getUserEntries(this.state.activeUser.id);
+    this.state.searchSuggestions = this.state.searchSuggestions.filter((s) => s.id !== catalogItem.id);
     this.#notify();
   }
 
@@ -168,12 +173,6 @@ export class CollectionStore {
     }
     this.state.catalog = await this.storage.getCatalog();
     this.state.userEntries = await this.storage.getUserEntries(this.state.activeUser.id);
-    this.#notify();
-  }
-
-  async saveSettings(newSettings) {
-    await this.storage.saveUserSettings(this.state.activeUser.id, newSettings);
-    this.state.settings = await this.storage.getUserSettings(this.state.activeUser.id);
     this.#notify();
   }
 }

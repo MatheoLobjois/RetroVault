@@ -3,8 +3,7 @@
  * Stores :
  *  - users : comptes utilisateurs & authentification locale
  *  - catalog_db : base de données jeux / consoles / collectors (locale + cache API)
- *  - user_collections : liaisons collection par utilisateur (statut J'ai / Manquant, photo, état)
- *  - user_settings : paramètres par utilisateur
+ *  - user_collections : collection par utilisateur (statut J'ai / Manquant, photo, état)
  */
 const DB_NAME = 'RetroVaultInternalDB';
 const DB_VERSION = 1;
@@ -12,8 +11,7 @@ const DB_VERSION = 1;
 export const STORES = {
   USERS: 'users',
   CATALOG: 'catalog_db',
-  COLLECTIONS: 'user_collections',
-  SETTINGS: 'user_settings'
+  COLLECTIONS: 'user_collections'
 };
 
 export class StorageService {
@@ -38,9 +36,6 @@ export class StorageService {
         if (!db.objectStoreNames.contains(STORES.COLLECTIONS)) {
           const colStore = db.createObjectStore(STORES.COLLECTIONS, { keyPath: 'key' });
           colStore.createIndex('userId', 'userId', { unique: false });
-        }
-        if (!db.objectStoreNames.contains(STORES.SETTINGS)) {
-          db.createObjectStore(STORES.SETTINGS, { keyPath: 'userId' });
         }
       };
       req.onsuccess = () => resolve(req.result);
@@ -109,20 +104,5 @@ export class StorageService {
 
   async deleteUserEntry(userId, itemId) {
     return this.#delete(STORES.COLLECTIONS, `${userId}::${itemId}`);
-  }
-
-  /* --- Paramètres par utilisateur (BD interne) --- */
-  async getUserSettings(userId) {
-    const db = await this.dbPromise;
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORES.SETTINGS, 'readonly');
-      const req = tx.objectStore(STORES.SETTINGS).get(userId);
-      req.onsuccess = () => resolve(req.result || { userId, rawgKey: '' });
-      req.onerror = () => reject(req.error);
-    });
-  }
-
-  saveUserSettings(userId, settings) {
-    return this.#put(STORES.SETTINGS, { ...settings, userId });
   }
 }

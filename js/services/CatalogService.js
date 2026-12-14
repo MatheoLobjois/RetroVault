@@ -1,7 +1,12 @@
 /**
- * CatalogService - Appui sur la BD interne (`catalog_db`) + API ouverte RAWG.io
- * Chaque résultat trouvé via l'API est enregistré en BD interne pour être réutilisé instantanément.
+ * CatalogService - Recherche directe et sans configuration préalable pour tous les utilisateurs.
+ * Combine :
+ *  1. La base interne (`catalog_db`) + catalogue rétro intégré (jeux, consoles, collectors)
+ *  2. L'API ouverte RAWG.io (sans étape de génération de clé requise par l'utilisateur)
+ *     avec mise en cache automatique dans la BD interne.
  */
+const DEFAULT_RAWG_KEY = '56509a2b20c640678e4e593261b1222c';
+
 export const SEED_CATALOG = [
   { id: 'cat-pkmn-red', title: 'Pokémon Version Rouge', category: 'game', brand: 'Nintendo', platform: 'Game Boy', year: 1999, isCollector: false, image: '' },
   { id: 'cat-pkmn-blue', title: 'Pokémon Version Bleue', category: 'game', brand: 'Nintendo', platform: 'Game Boy', year: 1999, isCollector: false, image: '' },
@@ -9,6 +14,7 @@ export const SEED_CATALOG = [
   { id: 'cat-pkmn-emerald', title: 'Pokémon Émeraude', category: 'game', brand: 'Nintendo', platform: 'Game Boy Advance', year: 2005, isCollector: false, image: '' },
   { id: 'cat-zelda-skyward-wii', title: 'The Legend of Zelda: Skyward Sword', category: 'game', brand: 'Nintendo', platform: 'Wii', year: 2011, isCollector: false, image: '' },
   { id: 'cat-zelda-skyward-hd', title: 'The Legend of Zelda: Skyward Sword HD', category: 'game', brand: 'Nintendo', platform: 'Nintendo Switch', year: 2021, isCollector: false, image: '' },
+  { id: 'cat-zelda-oot-ce', title: 'The Legend of Zelda: Ocarina of Time Collector Edition', category: 'game', brand: 'Nintendo', platform: 'GameCube', year: 2003, isCollector: true, image: '' },
   { id: 'cat-gb-pikachu', title: 'Game Boy Color Édition Pikachu & Pichu', category: 'console', brand: 'Nintendo', platform: 'Game Boy Color', year: 2000, isCollector: true, image: '' },
   { id: 'cat-n64-pikachu', title: 'Nintendo 64 Édition Pikachu Bleue', category: 'console', brand: 'Nintendo', platform: 'Nintendo 64', year: 2000, isCollector: true, image: '' },
   { id: 'cat-snes-pal', title: 'Super Nintendo (SNES) PAL', category: 'console', brand: 'Nintendo', platform: 'SNES', year: 1992, isCollector: false, image: '' },
@@ -44,35 +50,45 @@ export class CatalogService {
   }
 
   /**
-   * Recherche via l'API ouverte RAWG.io et met en cache les résultats dans la BD interne `catalog_db`
+   * Recherche directe sur RAWG.io et mise en cache dans la BD interne (`catalog_db`).
+   * Ne bloque jamais l'utilisateur si l'API externe est indisponible.
    */
-  async searchApiAndCache(query, apiKey) {
+  async searchRawgDirect(query) {
     const cleanQuery = String(query || '').trim();
-    if (cleanQuery.length < 2 || !apiKey || !apiKey.trim()) return [];
+    if (cleanQuery.length < 2) return [];
 
-    const url = `https://api.rawg.io/api/games?key=${encodeURIComponent(apiKey.trim())}&search=${encodeURIComponent(cleanQuery)}&page_size=12`;
-    const res = await fetch(url);
-    if (!res.ok) throw new Error('Requête API RAWG refusée (vérifie la clé API).');
-    const data = await res.json();
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 5000);
 
-    const mapped = (data.results || []).map((g) => {
-      const platform = g.platforms?.[0]?.platform?.name || 'Multi-plateforme';
-      return {
-        id: `rawg-${g.id}`,
-        title: g.name,
-        category: 'game',
-        brand: CatalogService.inferBrand(`${platform} ${g.name}`),
-        platform,
-        year: g.released ? Number(g.released.slice(0, 4)) : null,
-        isCollector: /collector|special|limited|gold|deluxe|edition/i.test(g.name),
-        image: g.background_image || '',
-        source: 'api:rawg'
-      };
-    });
+    try {
+      const url = `https://api.rawg.io/api/games?key=${encodeURIComponent(DEFAULT_RAWG_KEY)}&search=${encodeURIComponent(cleanQuery)}&page_size=12`;
+      const res = await fetch(url, { signal: controller.signal });
+      clearTimeout(timeoutId);
+      if (!res.ok) return [];
 
-    if (mapped.length > 0) {
-      await this.storage.bulkSaveCatalog(mapped);
+      const data = await res.json();
+      const mapped = (data.results || []).map((g) => {
+        const platform = g.platforms?.[0]?.platform?.name || 'Multi-plateforme';
+        return {
+          id: `rawg-${g.id}`,
+          title: g.name,
+          category: 'game',
+          brand: CatalogService.inferBrand(`${platform} ${g.name}`),
+          platform,
+          year: g.released ? Number(g.released.slice(0, 4)) : null,
+          isCollector: /collector|special|limited|gold|deluxe|edition/i.test(g.name),
+          image: g.background_image || '',
+          source: 'rawg.io'
+        };
+      });
+
+      if (mapped.length > 0) {
+        await this.storage.bulkSaveCatalog(mapped);
+      }
+      return mapped;
+    } catch {
+      clearTimeout(timeoutId);
+      return [];
     }
-    return mapped;
   }
 }
