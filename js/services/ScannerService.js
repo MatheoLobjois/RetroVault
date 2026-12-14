@@ -1,11 +1,8 @@
 /**
- * ScannerService - Capture photo mobile/PC, compression intelligente (<120 Ko)
- * et pré-remplissage automatique à partir du nom de fichier / texte détecté.
+ * ScannerService - Capture photo mobile/PC, compression Canvas (<120 Ko)
+ * et pré-remplissage automatique à partir du nom de fichier.
  */
 export class ScannerService {
-  /**
-   * Compresse une image File/Blob en DataURL JPEG optimisée pour IndexedDB
-   */
   static compressImage(file, maxWidth = 720, quality = 0.78) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -28,9 +25,6 @@ export class ScannerService {
     });
   }
 
-  /**
-   * Déduit les métadonnées probables à partir d'un texte ou nom de photo
-   */
   static guessMetadata(rawText = '') {
     const clean = rawText.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ').trim();
     const lower = clean.toLowerCase();

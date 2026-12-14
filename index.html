@@ -10,9 +10,15 @@
 <body>
   <header class="app-header">
     <div class="header-inner">
-      <div class="brand">
-        <div class="brand-badge">🎮</div>
-        <span>RetroVault</span>
+      <div class="brand-group">
+        <div class="brand">
+          <div class="brand-badge">🎮</div>
+          <span>RetroVault</span>
+        </div>
+        <button id="btn-open-users" class="user-chip" title="Changer d'utilisateur ou se connecter">
+          <span>👤 <strong id="active-user-name">Joueur 1</strong></span>
+          <span>▾</span>
+        </button>
       </div>
       <div class="stats-pill-group">
         <span class="stat-pill owned">J'ai : <strong id="stat-owned">0</strong></span>
@@ -34,7 +40,7 @@
 
       <div class="controls-bar">
         <div class="search-row">
-          <input id="search-input" class="input-field search-input" type="search" placeholder="Rechercher Pokémon, Game Boy, Mega Drive, Atari, Collector..." />
+          <input id="search-input" class="input-field search-input" type="search" placeholder="Rechercher Zelda Skyward Sword, Pokémon, Game Boy, Collector..." />
         </div>
 
         <div class="filter-chips">
@@ -60,8 +66,8 @@
 
       <div id="items-grid" class="items-grid"></div>
 
-      <div id="online-section" class="hidden" style="margin-top:28px;">
-        <h3 style="margin-bottom:12px;font-size:1.05rem;">Résultats Base Ouverte (RAWG.io)</h3>
+      <div id="online-section" class="hidden">
+        <h3 class="section-title">Base ouverte & suggestions (clique sur + J'ai ou + Manquant pour ajouter)</h3>
         <div id="online-grid" class="items-grid"></div>
       </div>
     </section>
@@ -69,20 +75,29 @@
     <!-- VUE SAUVEGARDE -->
     <section id="view-backup" class="hidden">
       <div class="panel-card">
+        <h3>Importer une liste structurée (.txt / texte collé)</h3>
+        <p>Lit automatiquement les sections <code>=== CONSOLE / PLATEFORME ===</code>, les cases <code>[X]</code> (possédé) et <code>[ ]</code> (manquant), ainsi que les fourchettes Loose / Complet (fonctionne pour les jeux, consoles et collectors).</p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+          <label class="btn btn-ghost" style="cursor:pointer;">
+            📄 Charger un fichier .txt
+            <input id="import-list-file" type="file" accept=".txt,.md,text/plain" class="hidden" />
+          </label>
+          <button id="btn-parse-text" class="btn btn-primary">Importer la liste collée</button>
+        </div>
+        <textarea id="list-text-input" class="textarea-field" placeholder="=== GAME BOY ===&#10;[X] Pokémon Rouge | Principal | PAL | Loose : 25 € – 45 € | Complet : 100 € – 220 €&#10;[ ] Pokémon Bleu | Principal | PAL | Loose : 25 € – 45 € | Complet : 100 € – 220 €"></textarea>
+      </div>
+
+      <div class="panel-card">
         <h3>Partager ma liste de manquants</h3>
-        <p>Génère un lien URL autonome contenant uniquement tes jeux et consoles manquants. Tes amis peuvent l'ouvrir directement sur téléphone ou PC sans créer de compte.</p>
+        <p>Génère un lien URL autonome contenant uniquement tes jeux et consoles manquants.</p>
         <button id="btn-share-link" class="btn btn-primary">🔗 Copier le lien des manquants</button>
       </div>
 
       <div class="panel-card">
-        <h3>Base de données ouverte & Profil</h3>
-        <p>Connecte gratuitement une clé API <a href="https://rawg.io/apidocs" target="_blank" rel="noopener" style="color:var(--accent);">RAWG.io</a> pour rechercher parmi +500 000 jeux et consoles dans l'onglet Explorer.</p>
+        <h3>Clé API RAWG.io (optionnel)</h3>
+        <p>Ajoute une clé gratuite <a href="https://rawg.io/apidocs" target="_blank" rel="noopener" style="color:var(--accent);">RAWG.io</a> pour élargir encore la recherche en ligne.</p>
         <div class="form-group">
-          <label for="setting-owner">Nom affiché lors du partage</label>
-          <input id="setting-owner" class="input-field" type="text" placeholder="Ex: Alex" />
-        </div>
-        <div class="form-group">
-          <label for="setting-rawg">Clé API RAWG.io (optionnel)</label>
+          <label for="setting-rawg">Clé API RAWG.io</label>
           <input id="setting-rawg" class="input-field" type="password" placeholder="Colle ta clé API RAWG ici" />
         </div>
         <button id="btn-save-settings" class="btn btn-primary">Enregistrer</button>
@@ -90,7 +105,7 @@
 
       <div class="panel-card">
         <h3>Sauvegarde locale (JSON)</h3>
-        <p>Exporte l'intégralité de ta collection (y compris tes photos) ou restaure une sauvegarde sur un nouvel appareil.</p>
+        <p>Exporte la collection de l'utilisateur actif ou restaure un fichier JSON.</p>
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
           <button id="btn-export-json" class="btn btn-ghost">⬇ Exporter JSON</button>
           <label class="btn btn-ghost" style="cursor:pointer;">
@@ -101,6 +116,39 @@
       </div>
     </section>
   </main>
+
+  <!-- MODALE MULTI-UTILISATEUR / CONNEXION -->
+  <div id="user-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <h3>Comptes & Connexion</h3>
+        <button id="btn-close-users" class="btn btn-ghost">✕</button>
+      </div>
+
+      <div id="user-list" class="user-list"></div>
+
+      <div id="pin-login-box" class="panel-card hidden" style="padding:14px;margin-bottom:14px;">
+        <p style="margin-bottom:8px;">Code PIN requis pour <strong id="pin-login-target"></strong> :</p>
+        <div style="display:flex;gap:8px;">
+          <input id="pin-login-input" class="input-field" type="password" inputmode="numeric" placeholder="Code PIN" style="flex:1;" />
+          <button id="btn-confirm-pin" class="btn btn-primary">Valider</button>
+        </div>
+      </div>
+
+      <form id="create-user-form" class="panel-card" style="padding:14px;margin-bottom:0;">
+        <h4 style="margin-bottom:8px;font-size:0.95rem;">Créer un nouvel utilisateur</h4>
+        <div class="form-group">
+          <label for="new-user-name">Pseudo / Nom *</label>
+          <input id="new-user-name" class="input-field" type="text" required placeholder="Ex: Marie, Thomas..." />
+        </div>
+        <div class="form-group">
+          <label for="new-user-pin">Code PIN (optionnel)</label>
+          <input id="new-user-pin" class="input-field" type="password" inputmode="numeric" placeholder="Ex: 1234" />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Créer et se connecter</button>
+      </form>
+    </div>
+  </div>
 
   <!-- MODALE PHOTO / AJOUT -->
   <div id="scan-modal" class="modal-backdrop">
@@ -122,7 +170,7 @@
       <form id="scan-form">
         <div class="form-group">
           <label for="item-title">Nom du jeu ou de la console *</label>
-          <input id="item-title" class="input-field" type="text" required placeholder="Ex: Pokémon Version Or, Game Boy Pocket..." />
+          <input id="item-title" class="input-field" type="text" required placeholder="Ex: Zelda Skyward Sword, Game Boy..." />
         </div>
 
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
@@ -148,7 +196,7 @@
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
           <div class="form-group">
             <label for="item-platform">Plateforme</label>
-            <input id="item-platform" class="input-field" type="text" placeholder="Ex: Game Boy, SNES..." />
+            <input id="item-platform" class="input-field" type="text" placeholder="Ex: Wii, Switch, SNES..." />
           </div>
           <div class="form-group">
             <label for="item-status">Statut</label>
@@ -162,11 +210,11 @@
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
           <div class="form-group">
             <label for="item-year">Année (optionnel)</label>
-            <input id="item-year" class="input-field" type="number" placeholder="1999" />
+            <input id="item-year" class="input-field" type="number" placeholder="2011" />
           </div>
           <div class="form-group">
             <label for="item-condition">État / Notes</label>
-            <input id="item-condition" class="input-field" type="text" placeholder="Boîte, Loose..." />
+            <input id="item-condition" class="input-field" type="text" placeholder="PAL, Boîte, Loose..." />
           </div>
         </div>
 

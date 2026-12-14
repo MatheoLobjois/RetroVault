@@ -1,13 +1,14 @@
 /**
- * CollectionStore - Gestion d'état réactive centralisée (Pattern Observer)
+ * CollectionStore - État réactif centralisé par utilisateur
  */
 import { STARTER_CATALOG } from '../services/CatalogService.js';
 
 export class CollectionStore {
-  constructor(storageService) {
+  constructor(storageService, activeUser) {
     this.storage = storageService;
     this.listeners = new Set();
     this.state = {
+      activeUser,
       items: [],
       onlineResults: [],
       sharedWishlist: null,
@@ -16,7 +17,7 @@ export class CollectionStore {
         search: '',
         status: 'all',    // 'all' | 'owned' | 'missing'
         category: 'all',  // 'all' | 'console' | 'game' | 'collector'
-        brand: 'all'      // 'all' | 'Nintendo' | 'Sega' | 'Atari' | 'Sony' | 'Autre'
+        brand: 'all'
       },
       settings: this.storage.getSettings(),
       loadingOnline: false
@@ -30,6 +31,15 @@ export class CollectionStore {
 
   #notify() {
     for (const fn of this.listeners) fn(this.state);
+  }
+
+  async switchUser(user, sharedWishlist = null) {
+    this.state.activeUser = user;
+    this.storage.setUserId(user.id);
+    this.state.settings = this.storage.getSettings();
+    this.state.onlineResults = [];
+    this.state.filters = { ...this.state.filters, search: '' };
+    await this.init(sharedWishlist);
   }
 
   async init(sharedWishlist = null) {
@@ -75,6 +85,30 @@ export class CollectionStore {
       this.state.items.unshift(item);
     }
     await this.storage.saveItem(item);
+    this.#notify();
+  }
+
+  async mergeParsedItems(parsedItems) {
+    for (const incoming of parsedItems) {
+      const existingIdx = this.state.items.findIndex(
+        (existing) =>
+          existing.title.toLowerCase() === incoming.title.toLowerCase() &&
+          (existing.platform || '').toLowerCase() === (incoming.platform || '').toLowerCase()
+      );
+      if (existingIdx >= 0) {
+        this.state.items[existingIdx] = {
+          ...this.state.items[existingIdx],
+          status: incoming.status,
+          region: incoming.region || this.state.items[existingIdx].region,
+          priceLoose: incoming.priceLoose || this.state.items[existingIdx].priceLoose,
+          priceComplete: incoming.priceComplete || this.state.items[existingIdx].priceComplete,
+          isCollector: incoming.isCollector || this.state.items[existingIdx].isCollector
+        };
+      } else {
+        this.state.items.push(incoming);
+      }
+    }
+    await this.storage.replaceAllItems(this.state.items);
     this.#notify();
   }
 

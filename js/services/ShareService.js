@@ -1,6 +1,5 @@
 /**
  * ShareService - Encodage/Décodage sans serveur de la liste de manquants dans le hash URL (#wishlist=...)
- * Idéal pour un hébergement 100% statique sur GitHub Pages.
  */
 export class ShareService {
   static encodeWishlist(items, ownerName = 'Un ami') {
