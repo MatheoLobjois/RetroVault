@@ -1,8 +1,7 @@
 /**
- * CollectionParserService - Lit un fichier texte ou un bloc collé au format :
- * === CONSOLE / PLATEFORME ===
- * [ ] Titre | Type/Sous-type | Région | Loose : XX € – YY € | Complet : AA € – BB €
- * Fonctionne pour les jeux, consoles et éditions collector.
+ * CollectionParserService - Parse les fichiers/listes structurées :
+ * === PLATEFORME / CONSOLE ===
+ * [X] Titre | Type | Région | Loose : ... | Complet : ...
  */
 import { CatalogService } from './CatalogService.js';
 
@@ -10,26 +9,23 @@ export class CollectionParserService {
   static parseText(rawText) {
     const lines = String(rawText || '').split(/\r?\n/);
     let currentSection = 'Rétro';
-    const parsedItems = [];
+    const results = [];
 
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i].trim();
       if (!line) continue;
 
-      // Détection d'en-tête de section : === GAME BOY === ou === CONSOLES NINTENDO ===
       const sectionMatch = line.match(/^===\s*(.+?)\s*===$/);
       if (sectionMatch) {
         currentSection = sectionMatch[1].trim();
         continue;
       }
 
-      // Détection d'une ligne d'élément : [ ] ... ou [X] ... ou [ x ] ...
       const itemMatch = line.match(/^\[\s*([xX])?\s*\]\s*(.+)$/);
       if (!itemMatch) continue;
 
       const isOwned = Boolean(itemMatch[1]);
-      const rest = itemMatch[2].trim();
-      const parts = rest.split('|').map((p) => p.trim());
+      const parts = itemMatch[2].trim().split('|').map((p) => p.trim());
 
       const title = parts[0] || `Élément ${i + 1}`;
       const subType = parts[1] || '';
@@ -41,23 +37,33 @@ export class CollectionParserService {
       const isConsole = /console|game boy|nintendo ds|3ds|switch|wii|nes|snes|n64|gamecube|mega drive|dreamcast|saturn|master system|atari|playstation|xbox|mini/.test(lowerAll) && !/pokémon|zelda|mario|sonic|kirby|metroid|donkey kong/.test(title.toLowerCase());
       const isCollector = /collector|limited|édition|edition|spécial|special|gold|pikachu|mini/.test(lowerAll);
 
-      parsedItems.push({
-        id: `imp-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+      const slug = `${currentSection}-${title}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      const catalogItem = {
+        id: `cat-${slug || i}`,
         title,
         category: isConsole ? 'console' : 'game',
         brand: CatalogService.inferBrand(`${currentSection} ${title}`),
         platform: currentSection,
-        subType,
-        region,
-        priceLoose,
-        priceComplete,
         year: null,
         isCollector,
+        image: '',
+        source: 'import-list'
+      };
+
+      const entry = {
+        userId: null,
+        itemId: catalogItem.id,
         status: isOwned ? 'owned' : 'missing',
-        condition: isOwned ? (region || 'Possédé') : (region || 'Manquant')
-      });
+        condition: region || (isOwned ? 'Possédé' : 'Manquant'),
+        priceLoose,
+        priceComplete,
+        image: '',
+        updatedAt: new Date().toISOString()
+      };
+
+      results.push({ catalogItem, entry });
     }
 
-    return parsedItems;
+    return results;
   }
 }

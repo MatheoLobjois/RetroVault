@@ -1,39 +1,38 @@
 /**
- * CatalogService - Catalogue rétro intégré (Nintendo, Sega, Atari, Pokémon, Zelda, Consoles, Collectors)
- * + Connecteur API ouverte RAWG.io (avec recherche immédiate même sans clé via catalogue élargi + suggestions).
+ * CatalogService - Appui sur la BD interne (`catalog_db`) + API ouverte RAWG.io
+ * Chaque résultat trouvé via l'API est enregistré en BD interne pour être réutilisé instantanément.
  */
-export const STARTER_CATALOG = [
-  { id: 'pkmn-red', title: 'Pokémon Version Rouge', category: 'game', brand: 'Nintendo', platform: 'Game Boy', year: 1999, isCollector: false, status: 'owned', condition: 'Boîte + Notice' },
-  { id: 'pkmn-blue', title: 'Pokémon Version Bleue', category: 'game', brand: 'Nintendo', platform: 'Game Boy', year: 1999, isCollector: false, status: 'missing', condition: 'Recherché CIB' },
-  { id: 'pkmn-yellow', title: 'Pokémon Version Jaune', category: 'game', brand: 'Nintendo', platform: 'Game Boy', year: 2000, isCollector: false, status: 'owned', condition: 'Loose' },
-  { id: 'pkmn-emerald', title: 'Pokémon Émeraude', category: 'game', brand: 'Nintendo', platform: 'Game Boy Advance', year: 2005, isCollector: false, status: 'missing', condition: 'Complet' },
-  { id: 'zelda-skyward-wii', title: 'The Legend of Zelda: Skyward Sword', category: 'game', brand: 'Nintendo', platform: 'Wii', year: 2011, isCollector: false, status: 'missing', condition: 'PAL' },
-  { id: 'zelda-skyward-hd', title: 'The Legend of Zelda: Skyward Sword HD', category: 'game', brand: 'Nintendo', platform: 'Nintendo Switch', year: 2021, isCollector: false, status: 'missing', condition: 'PAL' },
-  { id: 'zelda-oot-ce', title: 'Zelda: Ocarina of Time - Édition Collector', category: 'game', brand: 'Nintendo', platform: 'Nintendo 64', year: 1998, isCollector: true, status: 'missing', condition: 'Boîte dorée' },
-  { id: 'gb-pikachu', title: 'Game Boy Color Édition Pikachu & Pichu', category: 'console', brand: 'Nintendo', platform: 'Game Boy Color', year: 2000, isCollector: true, status: 'owned', condition: 'Complet en boîte' },
-  { id: 'n64-pikachu', title: 'Nintendo 64 Édition Pikachu Bleue', category: 'console', brand: 'Nintendo', platform: 'Nintendo 64', year: 2000, isCollector: true, status: 'missing', condition: 'Console + Manette' },
-  { id: 'snes-pal', title: 'Super Nintendo (SNES) PAL', category: 'console', brand: 'Nintendo', platform: 'SNES', year: 1992, isCollector: false, status: 'owned', condition: '2 manettes' },
-  { id: 'md-1', title: 'Sega Mega Drive Model 1', category: 'console', brand: 'Sega', platform: 'Mega Drive', year: 1990, isCollector: false, status: 'owned', condition: 'Boîte origine' },
-  { id: 'sonic-2', title: 'Sonic The Hedgehog 2', category: 'game', brand: 'Sega', platform: 'Mega Drive', year: 1992, isCollector: false, status: 'owned', condition: 'Boîte + Notice' },
-  { id: 'dreamcast-pal', title: 'Sega Dreamcast PAL', category: 'console', brand: 'Sega', platform: 'Dreamcast', year: 1999, isCollector: false, status: 'missing', condition: 'Avec VMU' },
-  { id: 'atari-2600', title: 'Atari 2600 Vader / Woodgrain', category: 'console', brand: 'Atari', platform: 'Atari 2600', year: 1977, isCollector: false, status: 'owned', condition: '2 Joysticks' },
-  { id: 'atari-et', title: 'E.T. the Extra-Terrestrial', category: 'game', brand: 'Atari', platform: 'Atari 2600', year: 1982, isCollector: true, status: 'missing', condition: 'Cartouche' }
-];
-
-export const OPEN_DATABASE_PRESETS = [
-  { title: 'The Legend of Zelda: Skyward Sword', category: 'game', brand: 'Nintendo', platform: 'Wii', year: 2011, isCollector: false },
-  { title: 'The Legend of Zelda: Skyward Sword HD', category: 'game', brand: 'Nintendo', platform: 'Nintendo Switch', year: 2021, isCollector: false },
-  { title: 'The Legend of Zelda: Twilight Princess', category: 'game', brand: 'Nintendo', platform: 'GameCube / Wii', year: 2006, isCollector: false },
-  { title: 'The Legend of Zelda: Breath of the Wild', category: 'game', brand: 'Nintendo', platform: 'Nintendo Switch / Wii U', year: 2017, isCollector: false },
-  { title: 'The Legend of Zelda: Tears of the Kingdom', category: 'game', brand: 'Nintendo', platform: 'Nintendo Switch', year: 2023, isCollector: false },
-  { title: 'Super Mario 64', category: 'game', brand: 'Nintendo', platform: 'Nintendo 64', year: 1996, isCollector: false },
-  { title: 'Super Mario World', category: 'game', brand: 'Nintendo', platform: 'SNES', year: 1990, isCollector: false },
-  { title: 'Game Boy Advance SP Édition Tribal', category: 'console', brand: 'Nintendo', platform: 'Game Boy Advance SP', year: 2004, isCollector: true },
-  { title: 'Sega Saturn Model 2', category: 'console', brand: 'Sega', platform: 'Sega Saturn', year: 1994, isCollector: false },
-  { title: 'Atari Lynx II', category: 'console', brand: 'Atari', platform: 'Atari Lynx', year: 1991, isCollector: true }
+export const SEED_CATALOG = [
+  { id: 'cat-pkmn-red', title: 'Pokémon Version Rouge', category: 'game', brand: 'Nintendo', platform: 'Game Boy', year: 1999, isCollector: false, image: '' },
+  { id: 'cat-pkmn-blue', title: 'Pokémon Version Bleue', category: 'game', brand: 'Nintendo', platform: 'Game Boy', year: 1999, isCollector: false, image: '' },
+  { id: 'cat-pkmn-yellow', title: 'Pokémon Version Jaune', category: 'game', brand: 'Nintendo', platform: 'Game Boy', year: 2000, isCollector: false, image: '' },
+  { id: 'cat-pkmn-emerald', title: 'Pokémon Émeraude', category: 'game', brand: 'Nintendo', platform: 'Game Boy Advance', year: 2005, isCollector: false, image: '' },
+  { id: 'cat-zelda-skyward-wii', title: 'The Legend of Zelda: Skyward Sword', category: 'game', brand: 'Nintendo', platform: 'Wii', year: 2011, isCollector: false, image: '' },
+  { id: 'cat-zelda-skyward-hd', title: 'The Legend of Zelda: Skyward Sword HD', category: 'game', brand: 'Nintendo', platform: 'Nintendo Switch', year: 2021, isCollector: false, image: '' },
+  { id: 'cat-gb-pikachu', title: 'Game Boy Color Édition Pikachu & Pichu', category: 'console', brand: 'Nintendo', platform: 'Game Boy Color', year: 2000, isCollector: true, image: '' },
+  { id: 'cat-n64-pikachu', title: 'Nintendo 64 Édition Pikachu Bleue', category: 'console', brand: 'Nintendo', platform: 'Nintendo 64', year: 2000, isCollector: true, image: '' },
+  { id: 'cat-snes-pal', title: 'Super Nintendo (SNES) PAL', category: 'console', brand: 'Nintendo', platform: 'SNES', year: 1992, isCollector: false, image: '' },
+  { id: 'cat-md-1', title: 'Sega Mega Drive Model 1', category: 'console', brand: 'Sega', platform: 'Mega Drive', year: 1990, isCollector: false, image: '' },
+  { id: 'cat-sonic-2', title: 'Sonic The Hedgehog 2', category: 'game', brand: 'Sega', platform: 'Mega Drive', year: 1992, isCollector: false, image: '' },
+  { id: 'cat-dreamcast', title: 'Sega Dreamcast PAL', category: 'console', brand: 'Sega', platform: 'Dreamcast', year: 1999, isCollector: false, image: '' },
+  { id: 'cat-atari-2600', title: 'Atari 2600 Woodgrain', category: 'console', brand: 'Atari', platform: 'Atari 2600', year: 1977, isCollector: false, image: '' },
+  { id: 'cat-atari-et', title: 'E.T. the Extra-Terrestrial', category: 'game', brand: 'Atari', platform: 'Atari 2600', year: 1982, isCollector: true, image: '' }
 ];
 
 export class CatalogService {
+  constructor(storage) {
+    this.storage = storage;
+  }
+
+  async seedIfEmpty() {
+    const existing = await this.storage.getCatalog();
+    if (existing.length === 0) {
+      await this.storage.bulkSaveCatalog(SEED_CATALOG);
+      return [...SEED_CATALOG];
+    }
+    return existing;
+  }
+
   static inferBrand(text = '') {
     const p = String(text).toLowerCase();
     if (p.includes('nintendo') || p.includes('game boy') || p.includes('snes') || p.includes('nes') || p.includes('wii') || p.includes('switch') || p.includes('ds') || p.includes('gamecube') || p.includes('pokémon') || p.includes('zelda') || p.includes('mario')) return 'Nintendo';
@@ -45,50 +44,35 @@ export class CatalogService {
   }
 
   /**
-   * Recherche combinée : presets ouverts instantanés + API RAWG.io si clé configurée
+   * Recherche via l'API ouverte RAWG.io et met en cache les résultats dans la BD interne `catalog_db`
    */
-  static async searchOnline(query, apiKey = '') {
-    const q = String(query || '').trim().toLowerCase();
-    if (q.length < 2) return [];
+  async searchApiAndCache(query, apiKey) {
+    const cleanQuery = String(query || '').trim();
+    if (cleanQuery.length < 2 || !apiKey || !apiKey.trim()) return [];
 
-    const presetMatches = OPEN_DATABASE_PRESETS
-      .filter((item) => `${item.title} ${item.platform} ${item.brand}`.toLowerCase().includes(q))
-      .map((item, idx) => ({
-        ...item,
-        id: `preset-${idx}-${item.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
-        status: 'missing',
-        condition: 'À définir'
-      }));
+    const url = `https://api.rawg.io/api/games?key=${encodeURIComponent(apiKey.trim())}&search=${encodeURIComponent(cleanQuery)}&page_size=12`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('Requête API RAWG refusée (vérifie la clé API).');
+    const data = await res.json();
 
-    if (!apiKey || !apiKey.trim()) {
-      return presetMatches;
+    const mapped = (data.results || []).map((g) => {
+      const platform = g.platforms?.[0]?.platform?.name || 'Multi-plateforme';
+      return {
+        id: `rawg-${g.id}`,
+        title: g.name,
+        category: 'game',
+        brand: CatalogService.inferBrand(`${platform} ${g.name}`),
+        platform,
+        year: g.released ? Number(g.released.slice(0, 4)) : null,
+        isCollector: /collector|special|limited|gold|deluxe|edition/i.test(g.name),
+        image: g.background_image || '',
+        source: 'api:rawg'
+      };
+    });
+
+    if (mapped.length > 0) {
+      await this.storage.bulkSaveCatalog(mapped);
     }
-
-    try {
-      const url = `https://api.rawg.io/api/games?key=${encodeURIComponent(apiKey.trim())}&search=${encodeURIComponent(query.trim())}&page_size=12`;
-      const res = await fetch(url);
-      if (!res.ok) return presetMatches;
-      const data = await res.json();
-
-      const rawgMatches = (data.results || []).map((g) => {
-        const firstPlatform = g.platforms?.[0]?.platform?.name || 'Multi-plateforme';
-        return {
-          id: `rawg-${g.id}`,
-          title: g.name,
-          category: 'game',
-          brand: this.inferBrand(`${firstPlatform} ${g.name}`),
-          platform: firstPlatform,
-          year: g.released ? Number(g.released.slice(0, 4)) : null,
-          isCollector: /collector|special|limited|gold|deluxe/i.test(g.name),
-          status: 'missing',
-          condition: 'À définir',
-          image: g.background_image || ''
-        };
-      });
-
-      return [...presetMatches, ...rawgMatches];
-    } catch {
-      return presetMatches;
-    }
+    return mapped;
   }
 }

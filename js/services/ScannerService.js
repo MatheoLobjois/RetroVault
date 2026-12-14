@@ -1,6 +1,5 @@
 /**
- * ScannerService - Capture photo mobile/PC, compression Canvas (<120 Ko)
- * et pré-remplissage automatique à partir du nom de fichier.
+ * ScannerService - Compression photo Canvas pour stockage dans la BD interne
  */
 export class ScannerService {
   static compressImage(file, maxWidth = 720, quality = 0.78) {

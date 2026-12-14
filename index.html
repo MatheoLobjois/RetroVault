@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0b0e14" />
-  <title>RetroVault — Collection Jeux, Consoles & Collectors</title>
+  <title>RetroVault — BD Interne & API Jeux / Consoles</title>
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
@@ -15,7 +15,7 @@
           <div class="brand-badge">🎮</div>
           <span>RetroVault</span>
         </div>
-        <button id="btn-open-users" class="user-chip" title="Changer d'utilisateur ou se connecter">
+        <button id="btn-open-users" class="user-chip" title="Comptes utilisateurs & connexion">
           <span>👤 <strong id="active-user-name">Joueur 1</strong></span>
           <span>▾</span>
         </button>
@@ -28,19 +28,18 @@
   </header>
 
   <main class="container">
-    <!-- VUE EXPLORER -->
     <section id="view-explore">
       <div id="shared-banner" class="shared-banner hidden">
         <div>
           <strong>Liste de manquants partagée par <span id="shared-owner"></span></strong>
-          <div style="font-size:0.84rem;color:var(--text-secondary);">Consultation en lecture seule de sa wishlist</div>
+          <div style="font-size:0.84rem;color:var(--text-secondary);">Consultation en lecture seule</div>
         </div>
         <button id="btn-exit-shared" class="btn btn-ghost">Revenir à ma collection</button>
       </div>
 
       <div class="controls-bar">
         <div class="search-row">
-          <input id="search-input" class="input-field search-input" type="search" placeholder="Rechercher Zelda Skyward Sword, Pokémon, Game Boy, Collector..." />
+          <input id="search-input" class="input-field search-input" type="search" placeholder="Rechercher dans ta collection et interroger l'API RAWG.io..." />
         </div>
 
         <div class="filter-chips">
@@ -66,17 +65,17 @@
 
       <div id="items-grid" class="items-grid"></div>
 
-      <div id="online-section" class="hidden">
-        <h3 class="section-title">Base ouverte & suggestions (clique sur + J'ai ou + Manquant pour ajouter)</h3>
-        <div id="online-grid" class="items-grid"></div>
+      <div id="api-section" class="hidden">
+        <h3 class="section-title">Résultats API RAWG.io (mis en cache dans la BD interne)</h3>
+        <div id="api-notice" style="font-size:0.85rem;color:var(--warning);margin-bottom:10px;"></div>
+        <div id="api-grid" class="items-grid"></div>
       </div>
     </section>
 
-    <!-- VUE SAUVEGARDE -->
     <section id="view-backup" class="hidden">
       <div class="panel-card">
         <h3>Importer une liste structurée (.txt / texte collé)</h3>
-        <p>Lit automatiquement les sections <code>=== CONSOLE / PLATEFORME ===</code>, les cases <code>[X]</code> (possédé) et <code>[ ]</code> (manquant), ainsi que les fourchettes Loose / Complet (fonctionne pour les jeux, consoles et collectors).</p>
+        <p>Enregistre les jeux, consoles et collectors dans la BD interne avec leurs statuts <code>[X]</code> / <code>[ ]</code>.</p>
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
           <label class="btn btn-ghost" style="cursor:pointer;">
             📄 Charger un fichier .txt
@@ -88,30 +87,21 @@
       </div>
 
       <div class="panel-card">
-        <h3>Partager ma liste de manquants</h3>
-        <p>Génère un lien URL autonome contenant uniquement tes jeux et consoles manquants.</p>
-        <button id="btn-share-link" class="btn btn-primary">🔗 Copier le lien des manquants</button>
-      </div>
-
-      <div class="panel-card">
-        <h3>Clé API RAWG.io (optionnel)</h3>
-        <p>Ajoute une clé gratuite <a href="https://rawg.io/apidocs" target="_blank" rel="noopener" style="color:var(--accent);">RAWG.io</a> pour élargir encore la recherche en ligne.</p>
+        <h3>API ouverte de jeux (RAWG.io)</h3>
+        <p>Renseigne ta clé API <a href="https://rawg.io/apidocs" target="_blank" rel="noopener" style="color:var(--accent);">RAWG.io</a> pour rechercher en direct sur l'API et mettre les fiches en cache dans la BD interne.</p>
         <div class="form-group">
           <label for="setting-rawg">Clé API RAWG.io</label>
-          <input id="setting-rawg" class="input-field" type="password" placeholder="Colle ta clé API RAWG ici" />
+          <input id="setting-rawg" class="input-field" type="password" placeholder="Clé API RAWG.io" />
         </div>
-        <button id="btn-save-settings" class="btn btn-primary">Enregistrer</button>
+        <button id="btn-save-settings" class="btn btn-primary">Enregistrer en BD</button>
       </div>
 
       <div class="panel-card">
-        <h3>Sauvegarde locale (JSON)</h3>
-        <p>Exporte la collection de l'utilisateur actif ou restaure un fichier JSON.</p>
+        <h3>Partage des manquants & Export JSON</h3>
+        <p>Partage ta wishlist ou exporte la collection de l'utilisateur connecté.</p>
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <button id="btn-share-link" class="btn btn-primary">🔗 Copier le lien des manquants</button>
           <button id="btn-export-json" class="btn btn-ghost">⬇ Exporter JSON</button>
-          <label class="btn btn-ghost" style="cursor:pointer;">
-            ⬆ Importer JSON
-            <input id="import-json-input" type="file" accept="application/json" class="hidden" />
-          </label>
         </div>
       </div>
     </section>
@@ -121,7 +111,7 @@
   <div id="user-modal" class="modal-backdrop">
     <div class="modal-box">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-        <h3>Comptes & Connexion</h3>
+        <h3>Utilisateurs & Connexion (BD Interne)</h3>
         <button id="btn-close-users" class="btn btn-ghost">✕</button>
       </div>
 
@@ -131,21 +121,21 @@
         <p style="margin-bottom:8px;">Code PIN requis pour <strong id="pin-login-target"></strong> :</p>
         <div style="display:flex;gap:8px;">
           <input id="pin-login-input" class="input-field" type="password" inputmode="numeric" placeholder="Code PIN" style="flex:1;" />
-          <button id="btn-confirm-pin" class="btn btn-primary">Valider</button>
+          <button id="btn-confirm-pin" class="btn btn-primary">Connexion</button>
         </div>
       </div>
 
       <form id="create-user-form" class="panel-card" style="padding:14px;margin-bottom:0;">
-        <h4 style="margin-bottom:8px;font-size:0.95rem;">Créer un nouvel utilisateur</h4>
+        <h4 style="margin-bottom:8px;font-size:0.95rem;">Créer un compte dans la BD interne</h4>
         <div class="form-group">
-          <label for="new-user-name">Pseudo / Nom *</label>
-          <input id="new-user-name" class="input-field" type="text" required placeholder="Ex: Marie, Thomas..." />
+          <label for="new-user-name">Nom d'utilisateur *</label>
+          <input id="new-user-name" class="input-field" type="text" required placeholder="Ex: Alex" />
         </div>
         <div class="form-group">
           <label for="new-user-pin">Code PIN (optionnel)</label>
           <input id="new-user-pin" class="input-field" type="password" inputmode="numeric" placeholder="Ex: 1234" />
         </div>
-        <button type="submit" class="btn btn-primary" style="width:100%;">Créer et se connecter</button>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Créer et connecter</button>
       </form>
     </div>
   </div>
@@ -159,7 +149,7 @@
       </div>
 
       <div id="photo-preview" class="preview-box">
-        <span style="color:var(--text-muted);font-size:0.88rem;">Aperçu de la photo du jeu ou de la console</span>
+        <span style="color:var(--text-muted);font-size:0.88rem;">Aperçu de la photo</span>
       </div>
 
       <label class="btn btn-primary" style="width:100%;margin-bottom:14px;cursor:pointer;">
@@ -169,13 +159,13 @@
 
       <form id="scan-form">
         <div class="form-group">
-          <label for="item-title">Nom du jeu ou de la console *</label>
-          <input id="item-title" class="input-field" type="text" required placeholder="Ex: Zelda Skyward Sword, Game Boy..." />
+          <label for="item-title">Nom *</label>
+          <input id="item-title" class="input-field" type="text" required placeholder="Ex: Game Boy Advance SP..." />
         </div>
 
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
           <div class="form-group">
-            <label for="item-category">Type</label>
+            <label for="item-category">Catégorie</label>
             <select id="item-category" class="select-field">
               <option value="game">Jeu</option>
               <option value="console">Console</option>
@@ -196,7 +186,7 @@
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
           <div class="form-group">
             <label for="item-platform">Plateforme</label>
-            <input id="item-platform" class="input-field" type="text" placeholder="Ex: Wii, Switch, SNES..." />
+            <input id="item-platform" class="input-field" type="text" placeholder="Ex: Wii, SNES..." />
           </div>
           <div class="form-group">
             <label for="item-status">Statut</label>
@@ -209,21 +199,21 @@
 
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
           <div class="form-group">
-            <label for="item-year">Année (optionnel)</label>
+            <label for="item-year">Année</label>
             <input id="item-year" class="input-field" type="number" placeholder="2011" />
           </div>
           <div class="form-group">
-            <label for="item-condition">État / Notes</label>
+            <label for="item-condition">État</label>
             <input id="item-condition" class="input-field" type="text" placeholder="PAL, Boîte, Loose..." />
           </div>
         </div>
 
         <label style="display:flex;align-items:center;gap:8px;margin:8px 0 16px;font-size:0.9rem;cursor:pointer;">
           <input id="item-collector" type="checkbox" />
-          <span>Édition Collector / Limitée</span>
+          <span>Édition Collector</span>
         </label>
 
-        <button type="submit" class="btn btn-primary" style="width:100%;">Ajouter à ma collection</button>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Enregistrer dans la BD interne</button>
       </form>
     </div>
   </div>
@@ -235,7 +225,7 @@
       <span>Explorer</span>
     </button>
 
-    <button id="btn-open-scan" class="nav-scan-btn" aria-label="Prendre en photo un jeu ou une console" title="Prendre en photo">
+    <button id="btn-open-scan" class="nav-scan-btn" aria-label="Prendre en photo" title="Prendre en photo">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
     </button>
 

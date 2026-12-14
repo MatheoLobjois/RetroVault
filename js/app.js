@@ -1,20 +1,21 @@
 /**
- * App - Contrôleur principal, Multi-utilisateur, Recherche instantanée & Import de listes structurées
+ * App - Contrôleur principal connecté à la BD interne + API RAWG.io + Multi-utilisateur
  */
-import { AuthService } from './services/AuthService.js';
 import { StorageService } from './services/StorageService.js';
+import { AuthService } from './services/AuthService.js';
 import { CatalogService } from './services/CatalogService.js';
 import { ScannerService } from './services/ScannerService.js';
 import { ShareService } from './services/ShareService.js';
 import { CollectionParserService } from './services/CollectionParserService.js';
 import { CollectionStore } from './store/CollectionStore.js';
 
-const initialUserId = AuthService.getActiveUserId();
-const initialUser = AuthService.getUsers().find((u) => u.id === initialUserId) || AuthService.getUsers()[0];
-const storage = new StorageService(initialUser.id);
-const store = new CollectionStore(storage, initialUser);
+const storage = new StorageService();
+const auth = new AuthService(storage);
+const catalogService = new CatalogService(storage);
 
+let store = null;
 let pendingLoginUserId = null;
+let currentCapturedImage = '';
 
 function escapeHTML(str = '') {
   return String(str)
@@ -33,7 +34,7 @@ function showToast(msg) {
   window.__toastTimer = setTimeout(() => el.classList.remove('show'), 2700);
 }
 
-function renderCard(item, isOnlineResult = false) {
+function renderCard(item, mode = 'collection') {
   const card = document.createElement('article');
   card.className = 'item-card';
 
@@ -54,17 +55,22 @@ function renderCard(item, isOnlineResult = false) {
        </div>`
     : '';
 
-  const actionButtons = isOnlineResult
-    ? `
-      <button class="btn btn-owned" data-action="add-online" data-status="owned">+ J'ai</button>
-      <button class="btn btn-missing" data-action="add-online" data-status="missing">+ Manquant</button>
-    `
-    : `
-      <button class="btn ${item.status === 'owned' ? 'btn-owned' : 'btn-missing'}" data-action="toggle" data-id="${escapeHTML(item.id)}">
-        ${item.status === 'owned' ? '✓ Dans ma collection' : '☆ Manquant'}
-      </button>
-      <button class="btn btn-ghost" data-action="delete" data-id="${escapeHTML(item.id)}" title="Supprimer">✕</button>
+  let actionButtons = '';
+  if (mode === 'api') {
+    actionButtons = `
+      <button class="btn btn-owned" data-add-status="owned">+ J'ai</button>
+      <button class="btn btn-missing" data-add-status="missing">+ Manquant</button>
     `;
+  } else if (mode === 'shared') {
+    actionButtons = `<span class="badge badge-brand">Manquant</span>`;
+  } else {
+    actionButtons = `
+      <button class="btn ${item.status === 'owned' ? 'btn-owned' : 'btn-missing'}" data-action="toggle" data-id="${escapeHTML(item.itemId)}">
+        ${item.status === 'owned' ? '✓ J'ai' : '☆ Manquant'}
+      </button>
+      <button class="btn btn-ghost" data-action="delete" data-id="${escapeHTML(item.itemId)}" title="Retirer">✕</button>
+    `;
+  }
 
   card.innerHTML = `
     <div class="card-media">
@@ -78,7 +84,6 @@ function renderCard(item, isOnlineResult = false) {
       <h4 class="card-title">${escapeHTML(item.title)}</h4>
       <div class="card-meta">
         <span>${escapeHTML(item.platform || 'Rétro')}</span>
-        ${item.region ? `<span>• ${escapeHTML(item.region)}</span>` : ''}
         ${item.year ? `<span>• ${escapeHTML(item.year)}</span>` : ''}
         ${!item.priceLoose && item.condition ? `<span>• ${escapeHTML(item.condition)}</span>` : ''}
       </div>
@@ -87,17 +92,11 @@ function renderCard(item, isOnlineResult = false) {
     </div>
   `;
 
-  if (isOnlineResult) {
-    card.querySelectorAll('[data-action="add-online"]').forEach((btn) => {
+  if (mode === 'api') {
+    card.querySelectorAll('[data-add-status]').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        const newItem = {
-          ...item,
-          id: `item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          status: btn.dataset.status,
-          condition: btn.dataset.status === 'owned' ? 'Ajouté' : 'Recherché'
-        };
-        await store.upsertItem(newItem);
-        showToast(`Ajouté (${newItem.status === 'owned' ? "J'ai" : 'Manquant'}) : ${newItem.title}`);
+        await store.addOrSetStatus(item, btn.dataset.addStatus);
+        showToast(`Enregistré en BD (${btn.dataset.addStatus === 'owned' ? "J'ai" : 'Manquant'}) : ${item.title}`);
       });
     });
   }
@@ -108,10 +107,9 @@ function renderCard(item, isOnlineResult = false) {
 function render(state) {
   document.getElementById('active-user-name').textContent = state.activeUser.name;
 
-  const ownedCount = state.items.filter((i) => i.status === 'owned').length;
-  const missingCount = state.items.filter((i) => i.status === 'missing').length;
-  document.getElementById('stat-owned').textContent = ownedCount;
-  document.getElementById('stat-missing').textContent = missingCount;
+  const merged = store.getMergedCollection();
+  document.getElementById('stat-owned').textContent = merged.filter((i) => i.status === 'owned').length;
+  document.getElementById('stat-missing').textContent = merged.filter((i) => i.status === 'missing').length;
 
   document.querySelectorAll('.nav-item').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tab === state.activeTab);
@@ -123,15 +121,15 @@ function render(state) {
   if (state.activeTab === 'explore') {
     exploreView.classList.remove('hidden');
     backupView.classList.add('hidden');
-    renderExplore(state);
+    renderExplore(state, merged);
   } else {
     exploreView.classList.add('hidden');
     backupView.classList.remove('hidden');
-    renderBackup(state);
+    document.getElementById('setting-rawg').value = state.settings.rawgKey || '';
   }
 }
 
-function renderExplore(state) {
+function renderExplore(state, merged) {
   const banner = document.getElementById('shared-banner');
   if (state.sharedWishlist) {
     banner.classList.remove('hidden');
@@ -144,45 +142,44 @@ function renderExplore(state) {
   document.querySelectorAll('[data-filter-category]').forEach((c) => c.classList.toggle('active', c.dataset.filterCategory === state.filters.category));
   document.querySelectorAll('[data-filter-brand]').forEach((c) => c.classList.toggle('active', c.dataset.filterBrand === state.filters.brand));
 
-  const sourceItems = state.sharedWishlist ? state.sharedWishlist.items : state.items;
+  const isShared = Boolean(state.sharedWishlist);
+  const sourceItems = isShared ? state.sharedWishlist.items : merged;
   const q = state.filters.search.toLowerCase().trim();
 
   const filtered = sourceItems.filter((item) => {
-    if (!state.sharedWishlist && state.filters.status !== 'all' && item.status !== state.filters.status) return false;
+    if (!isShared && state.filters.status !== 'all' && item.status !== state.filters.status) return false;
     if (state.filters.category === 'collector' && !item.isCollector) return false;
     if (state.filters.category !== 'all' && state.filters.category !== 'collector' && item.category !== state.filters.category) return false;
     if (state.filters.brand !== 'all' && item.brand !== state.filters.brand) return false;
-    if (q && !`${item.title} ${item.platform} ${item.brand} ${item.region || ''}`.toLowerCase().includes(q)) return false;
+    if (q && !`${item.title} ${item.platform} ${item.brand} ${item.condition || ''}`.toLowerCase().includes(q)) return false;
     return true;
   });
 
   const grid = document.getElementById('items-grid');
   grid.innerHTML = '';
   if (filtered.length === 0) {
-    grid.innerHTML = `<p style="color:var(--text-secondary);grid-column:1/-1;padding:20px;text-align:center;">Aucun élément trouvé dans ta collection actuelle. Regarde ci-dessous dans la base ouverte ou ajoute-le via photo !</p>`;
+    grid.innerHTML = `<p style="color:var(--text-secondary);grid-column:1/-1;padding:20px;text-align:center;">Aucun élément correspondant dans la collection de ${escapeHTML(state.activeUser.name)}.</p>`;
   } else {
-    filtered.forEach((item) => grid.appendChild(renderCard(item, false)));
+    filtered.forEach((item) => grid.appendChild(renderCard(item, isShared ? 'shared' : 'collection')));
   }
 
-  // Résultats recherche base ouverte (toujours visibles dès qu'on tape >= 2 caractères)
-  const onlineSection = document.getElementById('online-section');
-  const onlineGrid = document.getElementById('online-grid');
-  if (q.length >= 2 && (state.onlineResults.length > 0 || state.loadingOnline)) {
-    onlineSection.classList.remove('hidden');
-    onlineGrid.innerHTML = state.loadingOnline ? '<p style="color:var(--text-secondary)">Recherche dans la base ouverte...</p>' : '';
-    state.onlineResults.forEach((item) => onlineGrid.appendChild(renderCard(item, true)));
+  // Section API en ligne (RAWG.io)
+  const apiSection = document.getElementById('api-section');
+  const apiGrid = document.getElementById('api-grid');
+  const apiNotice = document.getElementById('api-notice');
+
+  if (q.length >= 2 && (state.loadingApi || state.apiResults.length > 0 || state.apiError)) {
+    apiSection.classList.remove('hidden');
+    apiNotice.textContent = state.apiError || '';
+    apiGrid.innerHTML = state.loadingApi ? '<p style="color:var(--text-secondary)">Interrogation de l'API RAWG.io...</p>' : '';
+    state.apiResults.forEach((item) => apiGrid.appendChild(renderCard(item, 'api')));
   } else {
-    onlineSection.classList.add('hidden');
+    apiSection.classList.add('hidden');
   }
 }
 
-function renderBackup(state) {
-  document.getElementById('setting-rawg').value = state.settings.rawgKey || '';
-}
-
-/* --- Modale Multi-Utilisateur / Connexion --- */
-function openUserModal() {
-  const users = AuthService.getUsers();
+async function openUserModal() {
+  const users = await auth.getUsers();
   const listEl = document.getElementById('user-list');
   listEl.innerHTML = '';
 
@@ -193,11 +190,11 @@ function openUserModal() {
     row.innerHTML = `
       <div>
         <strong>${escapeHTML(u.name)}</strong>
-        <div style="font-size:0.78rem;color:var(--text-secondary);">${u.pinHash ? '🔒 Protégé par PIN' : 'Sans PIN'} ${isCurrent ? '• Connecté' : ''}</div>
+        <div style="font-size:0.78rem;color:var(--text-secondary);">${u.pinHash ? '🔒 PIN actif' : 'Sans PIN'} ${isCurrent ? '• Connecté' : ''}</div>
       </div>
-      <button class="btn ${isCurrent ? 'btn-ghost' : 'btn-primary'}" data-login-id="${escapeHTML(u.id)}">${isCurrent ? 'Actif' : 'Connexion'}</button>
+      <button class="btn ${isCurrent ? 'btn-ghost' : 'btn-primary'}" data-uid="${escapeHTML(u.id)}">${isCurrent ? 'Connecté' : 'Se connecter'}</button>
     `;
-    row.querySelector('[data-login-id]').addEventListener('click', async () => {
+    row.querySelector('[data-uid]').addEventListener('click', async () => {
       if (isCurrent) return;
       if (u.pinHash) {
         pendingLoginUserId = u.id;
@@ -206,9 +203,10 @@ function openUserModal() {
         document.getElementById('pin-login-input').value = '';
         document.getElementById('pin-login-input').focus();
       } else {
-        await store.switchUser(u);
+        const loggedUser = await auth.login(u.id);
+        await store.switchUser(loggedUser);
         closeUserModal();
-        showToast(`Connecté en tant que ${u.name}`);
+        showToast(`Connecté en tant que ${loggedUser.name}`);
       }
     });
     listEl.appendChild(row);
@@ -223,13 +221,10 @@ function closeUserModal() {
   document.getElementById('user-modal').classList.remove('open');
 }
 
-/* --- Modale Photo --- */
-let currentCapturedImage = '';
-
 function openScanModal() {
   currentCapturedImage = '';
   document.getElementById('scan-form').reset();
-  document.getElementById('photo-preview').innerHTML = '<span style="color:var(--text-muted);font-size:0.88rem;">Aperçu de la photo du jeu ou de la console</span>';
+  document.getElementById('photo-preview').innerHTML = '<span style="color:var(--text-muted);font-size:0.88rem;">Aperçu de la photo</span>';
   document.getElementById('scan-modal').classList.add('open');
 }
 
@@ -242,7 +237,6 @@ function bindEvents() {
     btn.addEventListener('click', () => store.setTab(btn.dataset.tab));
   });
 
-  // Multi-user modal events
   document.getElementById('btn-open-users').addEventListener('click', openUserModal);
   document.getElementById('btn-close-users').addEventListener('click', closeUserModal);
 
@@ -250,10 +244,10 @@ function bindEvents() {
     if (!pendingLoginUserId) return;
     try {
       const pin = document.getElementById('pin-login-input').value;
-      const user = await AuthService.verifyAndLogin(pendingLoginUserId, pin);
-      await store.switchUser(user);
+      const loggedUser = await auth.login(pendingLoginUserId, pin);
+      await store.switchUser(loggedUser);
       closeUserModal();
-      showToast(`Connecté en tant que ${user.name}`);
+      showToast(`Connecté en tant que ${loggedUser.name}`);
     } catch (err) {
       showToast(err.message);
     }
@@ -265,18 +259,17 @@ function bindEvents() {
     const pin = document.getElementById('new-user-pin').value.trim();
     if (!name) return;
     try {
-      const created = await AuthService.createUser(name, pin);
+      const created = await auth.createUser(name, pin);
       await store.switchUser(created);
       document.getElementById('new-user-name').value = '';
       document.getElementById('new-user-pin').value = '';
       closeUserModal();
-      showToast(`Compte "${created.name}" créé et actif !`);
+      showToast(`Compte "${created.name}" créé dans la BD interne !`);
     } catch (err) {
       showToast(err.message);
     }
   });
 
-  // Photo modal events
   document.getElementById('btn-open-scan').addEventListener('click', openScanModal);
   document.getElementById('btn-close-scan').addEventListener('click', closeScanModal);
 
@@ -293,9 +286,9 @@ function bindEvents() {
       document.getElementById('item-brand').value = guess.brand;
       document.getElementById('item-category').value = guess.category;
       document.getElementById('item-collector').checked = guess.isCollector;
-      showToast('Photo compressée et prête !');
+      showToast('Photo compressée !');
     } catch {
-      showToast('Impossible de lire cette image.');
+      showToast('Lecture photo impossible.');
     }
   });
 
@@ -303,47 +296,33 @@ function bindEvents() {
     e.preventDefault();
     const title = document.getElementById('item-title').value.trim();
     if (!title) return;
-    const newItem = {
-      id: `custom-${Date.now()}`,
+    const catItem = {
+      id: `cat-custom-${Date.now()}`,
       title,
       category: document.getElementById('item-category').value,
       brand: document.getElementById('item-brand').value,
       platform: document.getElementById('item-platform').value.trim() || 'Rétro',
       year: Number(document.getElementById('item-year').value) || null,
       isCollector: document.getElementById('item-collector').checked,
-      status: document.getElementById('item-status').value,
-      condition: document.getElementById('item-condition').value.trim(),
-      image: currentCapturedImage
+      image: currentCapturedImage,
+      source: 'user-photo'
     };
-    await store.upsertItem(newItem);
+    const status = document.getElementById('item-status').value;
+    const condition = document.getElementById('item-condition').value.trim();
+    await store.addOrSetStatus(catItem, status, { condition, image: currentCapturedImage });
     closeScanModal();
     store.setTab('explore');
-    showToast(`"${title}" ajouté à la collection !`);
+    showToast(`"${title}" enregistré en BD !`);
   });
 
-  // Recherche instantanée (catalogue local + presets ouverts + API RAWG)
-  let searchTimer;
-  document.getElementById('search-input').addEventListener('input', async (e) => {
+  let apiTimer;
+  document.getElementById('search-input').addEventListener('input', (e) => {
     const val = e.target.value;
     store.setFilter('search', val);
-    clearTimeout(searchTimer);
-
-    if (val.trim().length >= 2) {
-      const immediateMatches = await CatalogService.searchOnline(val, '');
-      store.setOnlineResults(immediateMatches, Boolean(store.state.settings.rawgKey));
-
-      searchTimer = setTimeout(async () => {
-        const apiKey = store.state.settings.rawgKey;
-        if (apiKey) {
-          const allResults = await CatalogService.searchOnline(val, apiKey);
-          store.setOnlineResults(allResults, false);
-        } else {
-          store.setOnlineResults(immediateMatches, false);
-        }
-      }, 350);
-    } else {
-      store.setOnlineResults([], false);
-    }
+    clearTimeout(apiTimer);
+    apiTimer = setTimeout(() => {
+      store.searchGamesApi(val);
+    }, 450);
   });
 
   document.querySelectorAll('[data-filter-status]').forEach((c) => {
@@ -362,24 +341,23 @@ function bindEvents() {
     const { action, id } = btn.dataset;
     if (action === 'toggle') {
       await store.toggleStatus(id);
-      showToast('Statut mis à jour');
+      showToast('Statut mis à jour en BD');
     } else if (action === 'delete') {
-      await store.removeItem(id);
-      showToast('Élément retiré');
+      await store.removeFromCollection(id);
+      showToast('Retiré de la collection');
     }
   });
 
   document.getElementById('btn-exit-shared').addEventListener('click', () => store.clearSharedWishlist());
 
-  // Import d'un fichier texte ou texte collé au format === SECTION === / [X] / [ ]
   document.getElementById('import-list-file').addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const text = await file.text();
     document.getElementById('list-text-input').value = text;
     const parsed = CollectionParserService.parseText(text);
-    await store.mergeParsedItems(parsed);
-    showToast(`${parsed.length} éléments importés depuis ${file.name} !`);
+    await store.importParsedList(parsed);
+    showToast(`${parsed.length} éléments enregistrés en BD depuis ${file.name} !`);
   });
 
   document.getElementById('btn-parse-text').addEventListener('click', async () => {
@@ -389,51 +367,42 @@ function bindEvents() {
       showToast('Aucune ligne [ ] ou [X] détectée.');
       return;
     }
-    await store.mergeParsedItems(parsed);
+    await store.importParsedList(parsed);
     store.setTab('explore');
-    showToast(`${parsed.length} éléments importés dans la collection de ${store.state.activeUser.name} !`);
+    showToast(`${parsed.length} éléments enregistrés dans la BD de ${store.state.activeUser.name} !`);
   });
 
-  // Partage lien manquants
   document.getElementById('btn-share-link').addEventListener('click', async () => {
-    const link = ShareService.encodeWishlist(store.state.items, store.state.activeUser.name);
+    const link = ShareService.encodeWishlist(store.getMergedCollection(), store.state.activeUser.name);
     await navigator.clipboard.writeText(link);
     showToast('Lien des manquants copié !');
   });
 
-  document.getElementById('btn-save-settings').addEventListener('click', () => {
-    store.updateSettings({
-      rawgKey: document.getElementById('setting-rawg').value.trim()
-    });
-    showToast('Clé API enregistrée');
+  document.getElementById('btn-save-settings').addEventListener('click', async () => {
+    await store.saveSettings({ rawgKey: document.getElementById('setting-rawg').value.trim() });
+    showToast('Clé API enregistrée en BD');
   });
 
   document.getElementById('btn-export-json').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify(store.state.items, null, 2)], { type: 'application/json' });
+    const payload = {
+      user: store.state.activeUser.name,
+      exportedAt: new Date().toISOString(),
+      collection: store.getMergedCollection()
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `retrovault-${store.state.activeUser.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `retrovault-${store.state.activeUser.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.json`;
     a.click();
     URL.revokeObjectURL(url);
   });
-
-  document.getElementById('import-json-input').addEventListener('change', async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      const text = await file.text();
-      const parsed = JSON.parse(text);
-      if (Array.isArray(parsed)) {
-        await store.importItems(parsed);
-        showToast(`${parsed.length} éléments JSON importés !`);
-      }
-    } catch {
-      showToast('Fichier JSON invalide.');
-    }
-  });
 }
 
-store.subscribe(render);
-bindEvents();
-store.init(ShareService.parseSharedWishlistFromHash());
+(async function start() {
+  const users = await auth.ensureDefaultUsers();
+  store = new CollectionStore(storage, catalogService, users[0]);
+  store.subscribe(render);
+  bindEvents();
+  await store.init(ShareService.parseSharedWishlistFromHash());
+})();

@@ -1,9 +1,9 @@
 /**
- * ShareService - Encodage/Décodage sans serveur de la liste de manquants dans le hash URL (#wishlist=...)
+ * ShareService - Partage sans serveur de la wishlist d'un utilisateur via #wishlist=...
  */
 export class ShareService {
-  static encodeWishlist(items, ownerName = 'Un ami') {
-    const missing = items
+  static encodeWishlist(mergedItems, ownerName = 'Un ami') {
+    const missing = mergedItems
       .filter((i) => i.status === 'missing')
       .map((i) => ({
         t: i.title,
@@ -30,6 +30,7 @@ export class ShareService {
         ownerName: parsed.o || 'Un ami',
         items: (parsed.items || []).map((x, idx) => ({
           id: `shared-${idx}`,
+          itemId: `shared-${idx}`,
           title: x.t,
           category: x.c || 'game',
           brand: x.b || 'Nintendo',
