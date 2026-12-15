@@ -1,14 +1,14 @@
 /**
  * App - Contrôleur principal (BD interne + RAWG.io direct + Multi-utilisateur)
  */
-import { StorageService } from './services/StorageService.js';
-import { AuthService } from './services/AuthService.js';
-import { CatalogService } from './services/CatalogService.js';
-import { ScannerService } from './services/ScannerService.js';
-import { CloudService } from './services/CloudService.js';
-import { ShareService } from './services/ShareService.js';
-import { CollectionParserService } from './services/CollectionParserService.js';
-import { CollectionStore } from './store/CollectionStore.js';
+import { StorageService } from './services/StorageService.js?v=3';
+import { AuthService } from './services/AuthService.js?v=3';
+import { CatalogService } from './services/CatalogService.js?v=3';
+import { ScannerService } from './services/ScannerService.js?v=3';
+import { CloudService } from './services/CloudService.js?v=3';
+import { ShareService } from './services/ShareService.js?v=3';
+import { CollectionParserService } from './services/CollectionParserService.js?v=3';
+import { CollectionStore } from './store/CollectionStore.js?v=3';
 
 const storage = new StorageService();
 const auth = new AuthService(storage);
@@ -582,6 +582,8 @@ function bindCloudEvents() {
   await store.init(ShareService.parseSharedWishlistFromHash());
     if (cloud.user) startWatch();
     bindCloudEvents();
+    document.getElementById('app-version').textContent = 'v3 ✓';
+    window.__rvBooted = true;
   } catch (err) {
     console.error(err);
     document.body.insertAdjacentHTML('afterbegin', `<p style="padding:16px;background:#7f1d1d;color:#fff">Erreur au démarrage : ${escapeHTML(err.message)}. Ouvre la console (F12) ; si IndexedDB est bloqué (navigation privée ?), réessaie en navigation normale.</p>`);

@@ -38,6 +38,8 @@ export class StorageService {
           colStore.createIndex('userId', 'userId', { unique: false });
         }
       };
+      req.onblocked = () => reject(new Error('Base de données bloquée : ferme les autres onglets RetroVault.'));
+      setTimeout(() => reject(new Error('IndexedDB ne répond pas (navigation privée ou stockage bloqué ?)')), 8000);
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
     });

@@ -69,46 +69,49 @@ export class CatalogService {
     return this.#fetchJson(u.toString());
   }
 
-  /** Jeux ET consoles depuis Wikidata (gratuit, sans clé, CORS ouvert). */
+  /** Jeux ET consoles depuis Wikidata (gratuit, sans clé, CORS ouvert). Recherche plein texte + préfixe. */
   async searchWikidata(query) {
-    const langs = ['fr', 'en'];
-    const found = await Promise.all(langs.map((l) =>
-      this.#wd({ action: 'wbsearchentities', search: query, language: l, uselang: l, type: 'item', limit: 30 })
-        .then((r) => r.search || []).catch(() => [])));
-    const picked = new Map();
-    for (const hit of found.flat()) {
-      if (!picked.has(hit.id) && /video game|jeu vidéo|game console|console de jeu|handheld|console portable|game system/i.test(hit.description || '')) {
-        picked.set(hit.id, hit);
-      }
-    }
-    const ids = [...picked.keys()].slice(0, 20);
+    const safe = (p) => p.catch(() => null);
+    const full = (extra) => safe(this.#wd({ action: 'query', list: 'search', srsearch: `${query} ${extra}`.trim(), srlimit: 15, srnamespace: 0 }));
+    const prefix = (l) => safe(this.#wd({ action: 'wbsearchentities', search: query, language: l, uselang: l, type: 'item', limit: 15 }));
+    const [a, b, c, d, e] = await Promise.all([full('video game'), full('jeu vidéo'), full('console'), prefix('fr'), prefix('en')]);
+
+    const ids = [];
+    const add = (id) => { if (/^Q\d+$/.test(id) && !ids.includes(id)) ids.push(id); };
+    for (const r of [a, b, c]) (r?.query?.search || []).forEach((x) => add(x.title));
+    for (const r of [d, e]) (r?.search || []).forEach((x) => add(x.id));
     if (!ids.length) return [];
 
-    const ents = (await this.#wd({ action: 'wbgetentities', ids: ids.join('|'), props: 'claims|labels', languages: 'fr|en' })).entities || {};
-    const claim = (e, p) => e.claims?.[p]?.[0]?.mainsnak?.datavalue?.value;
+    const ents = (await this.#wd({ action: 'wbgetentities', ids: ids.slice(0, 50).join('|'), props: 'claims|labels|descriptions', languages: 'fr|en' })).entities || {};
+    const desc = (en) => `${en.descriptions?.fr?.value || ''} ${en.descriptions?.en?.value || ''}`;
+    const GAMEISH = /video game|jeu vidéo|game console|console de jeu|handheld|console portable|game system/i;
+    const CONSOLE = /(video game|game) (console|system)|console de jeux?|console portable|handheld/i;
+    const picked = ids.filter((id) => ents[id] && GAMEISH.test(desc(ents[id]))).slice(0, 20);
+    if (!picked.length) return [];
+
+    const claim = (en, p) => en.claims?.[p]?.[0]?.mainsnak?.datavalue?.value;
     const linked = new Set();
-    for (const e of Object.values(ents)) {
+    for (const id of picked) {
       for (const p of ['P400', 'P176', 'P123']) {
-        const v = claim(e, p);
+        const v = claim(ents[id], p);
         if (v?.id) linked.add(v.id);
       }
     }
     let names = {};
     if (linked.size) {
-      const l = (await this.#wd({ action: 'wbgetentities', ids: [...linked].slice(0, 50).join('|'), props: 'labels', languages: 'fr|en' })).entities || {};
-      names = Object.fromEntries(Object.entries(l).map(([id, e]) => [id, e.labels?.fr?.value || e.labels?.en?.value || '']));
+      const l = (await this.#wd({ action: 'wbgetentities', ids: [...linked].slice(0, 50).join('|'), props: 'labels', languages: 'fr|en' }).catch(() => ({}))).entities || {};
+      names = Object.fromEntries(Object.entries(l).map(([id, en]) => [id, en.labels?.fr?.value || en.labels?.en?.value || '']));
     }
 
-    return ids.map((id) => {
-      const e = ents[id];
-      if (!e) return null;
-      const title = e.labels?.fr?.value || e.labels?.en?.value || picked.get(id).label;
-      const isConsole = /console|handheld|game system/i.test(picked.get(id).description || '');
-      const date = claim(e, 'P577') || claim(e, 'P571');
+    return picked.map((id) => {
+      const en = ents[id];
+      const title = en.labels?.fr?.value || en.labels?.en?.value || id;
+      const isConsole = CONSOLE.test(desc(en));
+      const date = claim(en, 'P577') || claim(en, 'P571');
       const year = date?.time ? Number(date.time.slice(1, 5)) : null;
-      const img = claim(e, 'P18');
-      const platform = isConsole ? title : (names[claim(e, 'P400')?.id] || 'Multi-plateforme');
-      const maker = names[claim(e, 'P176')?.id] || names[claim(e, 'P123')?.id] || '';
+      const img = claim(en, 'P18');
+      const platform = isConsole ? title : (names[claim(en, 'P400')?.id] || 'Multi-plateforme');
+      const maker = names[claim(en, 'P176')?.id] || names[claim(en, 'P123')?.id] || '';
       return {
         id: `wd-${id}`,
         title,
@@ -120,7 +123,7 @@ export class CatalogService {
         image: typeof img === 'string' ? `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(img)}?width=400` : '',
         source: 'wikidata'
       };
-    }).filter(Boolean);
+    });
   }
 
   /** Optionnel : RAWG (jeux uniquement), actif seulement si RAWG_KEY est renseignée. */

@@ -53,6 +53,10 @@ La clé Firebase web n'est pas secrète : ce sont les règles Firestore ci-dessu
 - **Photo** : le texte visible (titre sur la jaquette, nom sur la console) est lu dans le navigateur (Tesseract.js, téléchargé à la 1re utilisation) puis cherché sur Wikidata. Résultat à vérifier : la lecture marche surtout sur du texte net, pas sur les logos très stylisés. Le bouton « 🔎 Auto » refait la recherche depuis le nom saisi.
 - **Import** : `.txt` (format `=== PLATEFORME ===` + `[X]`), `.csv`, `.xlsx`/`.xls` (colonnes reconnues : titre, plateforme, statut, état, année, prix), `.json` (export RetroVault) ou simple liste d'un titre par ligne.
 
+## Si la page reste vide
+- Le badge **v3 ✓** à côté du logo confirme que le JavaScript a démarré. Sinon : Ctrl+Maj+R (rechargement forcé) ou navigation privée — GitHub Pages garde les fichiers en cache ~10 min. Une bannière rouge affiche l'erreur exacte.
+- Après chaque mise à jour, augmente le numéro `?v=3` (index.html et imports) pour forcer le rechargement.
+
 ## Limites
 - Partage entre amis : par **lien** (liste des manquants encodée dans l'URL), pas de liste d'amis dans l'app.
 - Hors configuration Firebase, les données restent dans le navigateur de l'appareil.

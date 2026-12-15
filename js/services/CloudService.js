@@ -3,7 +3,7 @@
  * users/{uid}/entries/{itemId} = { entry, catalogItem }
  * Désactivé automatiquement si js/config.js est vide.
  */
-import { FIREBASE_CONFIG } from '../config.js';
+import { FIREBASE_CONFIG } from '../config.js?v=3';
 
 const V = '10.12.2';
 const CDN = `https://www.gstatic.com/firebasejs/${V}`;

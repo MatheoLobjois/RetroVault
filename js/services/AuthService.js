@@ -1,7 +1,7 @@
 /**
  * AuthService - Gestion multi-utilisateurs appuyée sur la BD interne IndexedDB (`users`)
  */
-import { STORES } from './StorageService.js';
+import { STORES } from './StorageService.js?v=3';
 
 export class AuthService {
   constructor(storage) {
