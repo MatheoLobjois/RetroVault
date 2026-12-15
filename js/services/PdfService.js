@@ -1,0 +1,77 @@
+/**
+ * PdfService - PDF de la liste des manquants : nom du jeu + console (jsPDF chargé à la demande).
+ */
+const JSPDF_URL = 'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js';
+
+export class PdfService {
+  /** jsPDF (polices standard) ne gère que le Latin-1 : on remplace le reste proprement. */
+  static clean(t = '') {
+    return String(t)
+      .replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/…/g, '...')
+      .replace(/œ/g, 'oe').replace(/Œ/g, 'OE')
+      .replace(/[^\x20-\x7E\u00A0-\u00FF]/g, '?');
+  }
+
+  static #load() {
+    if (window.jspdf) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const el = document.createElement('script');
+      el.src = JSPDF_URL; el.onload = resolve;
+      el.onerror = () => reject(new Error('Chargement de jsPDF impossible (hors ligne ?)'));
+      document.head.appendChild(el);
+    });
+  }
+
+  /** Regroupe par console : les consoles manquantes d'abord, puis les jeux par plateforme. */
+  static group(items) {
+    const groups = new Map();
+    for (const it of items) {
+      const key = it.category === 'console' ? 'Consoles' : (it.platform || 'Autre plateforme');
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(it);
+    }
+    return [...groups.entries()]
+      .sort(([a], [b]) => (a === 'Consoles' ? -1 : b === 'Consoles' ? 1 : a.localeCompare(b, 'fr')))
+      .map(([name, list]) => [name, list.sort((x, y) => x.title.localeCompare(y.title, 'fr'))]);
+  }
+
+  static async exportMissing(items, ownerName = '', { save = true } = {}) {
+    await PdfService.#load();
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+    const c = PdfService.clean;
+    const left = 15, textX = 24, maxW = 170;
+    let y = 20;
+
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(18);
+    doc.text(c('Liste de manquants'), left, y); y += 7;
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(110);
+    const date = new Date().toLocaleDateString('fr-FR');
+    doc.text(c(`RetroVault${ownerName ? ` - ${ownerName}` : ''} - ${date} - ${items.length} élément${items.length > 1 ? 's' : ''}`), left, y);
+    doc.setTextColor(0); y += 10;
+
+    for (const [name, list] of PdfService.group(items)) {
+      if (y > 262) { doc.addPage(); y = 20; }
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(12);
+      doc.text(c(`${name} (${list.length})`), left, y);
+      doc.setDrawColor(180); doc.line(left, y + 1.8, 195, y + 1.8);
+      y += 8;
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(10.5);
+      for (const it of list) {
+        const label = `${it.title}${it.year ? ` (${it.year})` : ''}${it.isCollector ? ' [Collector]' : ''}`;
+        const lines = doc.splitTextToSize(c(label), maxW);
+        if (y + lines.length * 5.2 > 282) { doc.addPage(); y = 20; }
+        doc.setDrawColor(90); doc.rect(left + 3, y - 3.2, 3.2, 3.2);
+        doc.text(lines, textX, y);
+        y += lines.length * 5.2 + 1.6;
+      }
+      y += 4;
+    }
+
+    const pages = doc.getNumberOfPages();
+    doc.setFontSize(8); doc.setTextColor(140);
+    for (let i = 1; i <= pages; i++) { doc.setPage(i); doc.text(`Page ${i}/${pages}`, 105, 290, { align: 'center' }); }
+    if (save) doc.save('manquants-retrovault.pdf');
+    return doc;
+  }
+}

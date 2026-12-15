@@ -51,6 +51,27 @@ export class CatalogService {
     return 'Autre';
   }
 
+  /**
+   * Sépare un titre « paire » en deux jeux : « Pokémon X et Y » -> « Pokémon X » + « Pokémon Y ».
+   * Ne coupe que si la description Wikidata est au pluriel (« jeux vidéo ») ou si les deux variantes sont des mots courts.
+   */
+  static splitPair(item, desc = '') {
+    const m = item.title.match(/^(.+?)\s+(?:et|and|&|\/)\s+(.+)$/i);
+    if (!m) return [item];
+    const left = m[1].trim().split(/\s+/);
+    const right = m[2].trim().split(/\s+/);
+    const k = right.length;
+    if (k > 3 || left.length <= k) return [item];
+    const first = left.slice(-k).join(' ');
+    const second = right.join(' ');
+    const prefix = left.slice(0, -k).join(' ');
+    if (/^\d+$/.test(first) || /^\d+$/.test(second)) return [item]; // « Sonic 3 & Knuckles »
+    const plural = /video games|jeux vidéo|pair of|paire de|duo/i.test(desc);
+    const short = k === 1 && first.length <= 12 && second.length <= 12;
+    if (!plural && !short) return [item];
+    return [[first, 'a'], [second, 'b']].map(([name, s]) => ({ ...item, id: `${item.id}-${s}`, title: `${prefix} ${name}`.trim() }));
+  }
+
   async #fetchJson(url) {
     const controller = new AbortController();
     const t = setTimeout(() => controller.abort(), 8000);
@@ -103,7 +124,7 @@ export class CatalogService {
       names = Object.fromEntries(Object.entries(l).map(([id, en]) => [id, en.labels?.fr?.value || en.labels?.en?.value || '']));
     }
 
-    return picked.map((id) => {
+    return picked.flatMap((id) => {
       const en = ents[id];
       const title = en.labels?.fr?.value || en.labels?.en?.value || id;
       const isConsole = CONSOLE.test(desc(en));
@@ -112,7 +133,7 @@ export class CatalogService {
       const img = claim(en, 'P18');
       const platform = isConsole ? title : (names[claim(en, 'P400')?.id] || 'Multi-plateforme');
       const maker = names[claim(en, 'P176')?.id] || names[claim(en, 'P123')?.id] || '';
-      return {
+      const item = {
         id: `wd-${id}`,
         title,
         category: isConsole ? 'console' : 'game',
@@ -123,6 +144,7 @@ export class CatalogService {
         image: typeof img === 'string' ? `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(img)}?width=400` : '',
         source: 'wikidata'
       };
+      return isConsole ? [item] : CatalogService.splitPair(item, desc(en));
     });
   }
 

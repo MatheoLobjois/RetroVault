@@ -3,7 +3,8 @@
  * users/{uid}/entries/{itemId} = { entry, catalogItem }
  * Désactivé automatiquement si js/config.js est vide.
  */
-import { FIREBASE_CONFIG } from '../config.js?v=3';
+import { FIREBASE_CONFIG, SUPABASE_CONFIG } from '../config.js?v=4';
+import { SupabaseCloudService } from './SupabaseCloudService.js?v=4';
 
 const V = '10.12.2';
 const CDN = `https://www.gstatic.com/firebasejs/${V}`;
@@ -62,4 +63,9 @@ export class CloudService {
   watch(cb, onError) {
     return this.F.onSnapshot(this.#col(), (snap) => cb(snap.docs.map((d) => d.data())), onError);
   }
+}
+
+/** Supabase si configuré (recommandé), sinon Firebase, sinon mode local. */
+export function createCloud() {
+  return SUPABASE_CONFIG.url ? new SupabaseCloudService() : new CloudService();
 }

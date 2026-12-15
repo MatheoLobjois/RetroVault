@@ -1,19 +1,20 @@
 /**
  * App - Contrôleur principal (BD interne + RAWG.io direct + Multi-utilisateur)
  */
-import { StorageService } from './services/StorageService.js?v=3';
-import { AuthService } from './services/AuthService.js?v=3';
-import { CatalogService } from './services/CatalogService.js?v=3';
-import { ScannerService } from './services/ScannerService.js?v=3';
-import { CloudService } from './services/CloudService.js?v=3';
-import { ShareService } from './services/ShareService.js?v=3';
-import { CollectionParserService } from './services/CollectionParserService.js?v=3';
-import { CollectionStore } from './store/CollectionStore.js?v=3';
+import { StorageService } from './services/StorageService.js?v=4';
+import { AuthService } from './services/AuthService.js?v=4';
+import { CatalogService } from './services/CatalogService.js?v=4';
+import { ScannerService } from './services/ScannerService.js?v=4';
+import { createCloud } from './services/CloudService.js?v=4';
+import { PdfService } from './services/PdfService.js?v=4';
+import { ShareService } from './services/ShareService.js?v=4';
+import { CollectionParserService } from './services/CollectionParserService.js?v=4';
+import { CollectionStore } from './store/CollectionStore.js?v=4';
 
 const storage = new StorageService();
 const auth = new AuthService(storage);
 const catalogService = new CatalogService(storage);
-const cloud = new CloudService();
+const cloud = createCloud();
 
 let store = null;
 let pendingLoginUserId = null;
@@ -411,6 +412,18 @@ function bindEvents() {
     }
   });
 
+  document.getElementById('btn-export-pdf').addEventListener('click', async () => {
+    const missing = store.getMergedCollection().filter((i) => i.status === 'missing');
+    if (!missing.length) return showToast('Aucun manquant à exporter.');
+    try {
+      showToast('Génération du PDF…');
+      await PdfService.exportMissing(missing, store.state.activeUser.name);
+    } catch (err) {
+      console.error(err);
+      showToast(`PDF impossible : ${err.message}`);
+    }
+  });
+
   document.getElementById('btn-export-json').addEventListener('click', () => {
     const payload = {
       user: store.state.activeUser.name,
@@ -582,7 +595,7 @@ function bindCloudEvents() {
   await store.init(ShareService.parseSharedWishlistFromHash());
     if (cloud.user) startWatch();
     bindCloudEvents();
-    document.getElementById('app-version').textContent = 'v3 ✓';
+    document.getElementById('app-version').textContent = 'v4 ✓';
     window.__rvBooted = true;
   } catch (err) {
     console.error(err);
