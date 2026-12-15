@@ -149,7 +149,10 @@
       <form id="scan-form">
         <div class="form-group">
           <label for="item-title">Nom *</label>
-          <input id="item-title" class="input-field" type="text" required placeholder="Ex: Game Boy Advance SP..." />
+          <div style="display:flex;gap:8px;">
+            <input id="item-title" class="input-field" type="text" required placeholder="Ex: Game Boy Advance SP..." style="flex:1;" />
+            <button type="button" id="btn-autofill" class="btn btn-ghost" title="Chercher les infos en ligne">🔎 Auto</button>
+          </div>
         </div>
 
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">

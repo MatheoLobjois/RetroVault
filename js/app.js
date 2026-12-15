@@ -66,7 +66,7 @@ function renderCard(item, mode = 'collection') {
   } else {
     actionButtons = `
       <button class="btn ${item.status === 'owned' ? 'btn-owned' : 'btn-missing'}" data-action="toggle" data-id="${escapeHTML(item.itemId)}">
-        ${item.status === 'owned' ? '✓ J'ai' : '☆ Manquant'}
+        ${item.status === 'owned' ? "✓ J'ai" : '☆ Manquant'}
       </button>
       <button class="btn btn-ghost" data-action="delete" data-id="${escapeHTML(item.itemId)}" title="Retirer">✕</button>
     `;
@@ -289,6 +289,22 @@ function bindEvents() {
     }
   });
 
+  document.getElementById('btn-autofill').addEventListener('click', async () => {
+    const title = document.getElementById('item-title').value.trim();
+    if (title.length < 2) return showToast('Saisis d\'abord un nom.');
+    showToast('Recherche en cours…');
+    const results = await catalogService.searchExternal(title);
+    const hit = results[0];
+    if (!hit) return showToast('Aucun résultat, complète à la main.');
+    document.getElementById('item-title').value = hit.title;
+    document.getElementById('item-category').value = hit.category;
+    document.getElementById('item-brand').value = hit.brand;
+    document.getElementById('item-platform').value = hit.platform || '';
+    document.getElementById('item-year').value = hit.year || '';
+    document.getElementById('item-collector').checked = hit.isCollector;
+    showToast(`Infos chargées : ${hit.title}${hit.year ? ' (' + hit.year + ')' : ''}`);
+  });
+
   document.getElementById('scan-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const title = document.getElementById('item-title').value.trim();
@@ -371,8 +387,15 @@ function bindEvents() {
 
   document.getElementById('btn-share-link').addEventListener('click', async () => {
     const link = ShareService.encodeWishlist(store.getMergedCollection(), store.state.activeUser.name);
-    await navigator.clipboard.writeText(link);
-    showToast('Lien des manquants copié !');
+    if (navigator.share) {
+      try { await navigator.share({ title: 'Ma liste de manquants RetroVault', url: link }); return; } catch { /* annulé → copie */ }
+    }
+    try {
+      await navigator.clipboard.writeText(link);
+      showToast('Lien des manquants copié !');
+    } catch {
+      window.prompt('Copie ce lien :', link);
+    }
   });
 
   document.getElementById('btn-export-json').addEventListener('click', () => {
@@ -392,9 +415,14 @@ function bindEvents() {
 }
 
 (async function start() {
+  try {
   const users = await auth.ensureDefaultUsers();
   store = new CollectionStore(storage, catalogService, users[0]);
   store.subscribe(render);
   bindEvents();
   await store.init(ShareService.parseSharedWishlistFromHash());
+  } catch (err) {
+    console.error(err);
+    document.body.insertAdjacentHTML('afterbegin', `<p style="padding:16px;background:#7f1d1d;color:#fff">Erreur au démarrage : ${escapeHTML(err.message)}. Ouvre la console (F12) ; si IndexedDB est bloqué (navigation privée ?), réessaie en navigation normale.</p>`);
+  }
 })();

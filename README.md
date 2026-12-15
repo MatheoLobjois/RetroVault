@@ -24,3 +24,12 @@ retrovault/
 2. Uploadez l'ensemble des fichiers à la racine du dépôt.
 3. Allez dans **Settings > Pages > Build and deployment**, sélectionnez **Deploy from a branch** (`main` / `/ (root)`).
 4. Votre application est accessible partout via `https://<votre-pseudo>.github.io/retrovault/`.
+
+## Données de jeux et consoles
+- **Wikidata** (gratuit, sans clé) : jeux *et* consoles, avec année et image quand elles existent.
+- **RAWG** (optionnel) : renseigner `RAWG_KEY` en haut de `js/services/CatalogService.js` (clé gratuite sur rawg.io/apidocs). Ne jamais publier une clé que vous ne voulez pas rendre publique.
+
+## Limites actuelles
+- Les comptes et collections sont stockés **dans le navigateur** (IndexedDB) : plusieurs profils sur le même appareil, mais pas de synchronisation entre appareils. Un vrai multi-appareils demande un backend gratuit (Firebase ou Supabase).
+- Le partage d'amis se fait par **lien** (liste des manquants encodée dans l'URL).
+- La photo est stockée et compressée ; les infos se chargent via le bouton « 🔎 Auto » à partir du nom saisi.

@@ -107,7 +107,9 @@ export class CollectionStore {
     this.state.loadingSearch = true;
     this.#notify();
 
-    const apiItems = await this.catalogService.searchRawgDirect(q);
+    const token = (this.searchToken = (this.searchToken || 0) + 1);
+    const apiItems = await this.catalogService.searchExternal(q);
+    if (token !== this.searchToken) return; // une recherche plus récente est en cours
     this.state.catalog = await this.storage.getCatalog();
 
     const combined = [...localMatches];

@@ -37,7 +37,7 @@ export class AuthService {
     if (!cleanName) throw new Error('Le nom utilisateur est requis.');
     const users = await this.getUsers();
     if (users.some((u) => u.name.toLowerCase() === cleanName.toLowerCase())) {
-      throw new Error('Ce nom d'utilisateur existe déjà.');
+      throw new Error("Ce nom d'utilisateur existe déjà.");
     }
     const user = {
       id: `user-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,

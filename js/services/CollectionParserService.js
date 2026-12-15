@@ -33,9 +33,9 @@ export class CollectionParserService {
       const priceLoose = parts[3] || '';
       const priceComplete = parts[4] || '';
 
-      const lowerAll = `${currentSection} ${title} ${subType}`.toLowerCase();
-      const isConsole = /console|game boy|nintendo ds|3ds|switch|wii|nes|snes|n64|gamecube|mega drive|dreamcast|saturn|master system|atari|playstation|xbox|mini/.test(lowerAll) && !/pokémon|zelda|mario|sonic|kirby|metroid|donkey kong/.test(title.toLowerCase());
-      const isCollector = /collector|limited|édition|edition|spécial|special|gold|pikachu|mini/.test(lowerAll);
+      const hw = /^(game boy( color| advance( sp)?| pocket)?|nintendo (ds|3ds|2ds|switch|64|wii( u)?|gamecube|entertainment system)|super nintendo|snes|nes|n64|gamecube|wii( u)?|mega drive|master system|game gear|dreamcast|saturn|playstation( [1-5]| portable)?|ps[1-5]|psp|xbox( 360| one| series [xs])?|atari \d+|lynx|jaguar|neo geo)( color| advance| sp| pocket| lite| xl| mini| classic| slim| fat| oled| pal| ntsc| model \d| modèle \d| édition .*| edition .*)*$/i;
+      const isConsole = /console/i.test(`${subType} ${currentSection}`) || hw.test(title);
+      const isCollector = /collector|limited|limitée|édition (spéciale|limitée|collector)|special edition|steelbook|anniversar|gold edition|pikachu/i.test(`${title} ${subType}`);
 
       const slug = `${currentSection}-${title}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
       const catalogItem = {
