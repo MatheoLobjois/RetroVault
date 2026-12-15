@@ -1,69 +1,131 @@
 /**
- * CollectionParserService - Parse les fichiers/listes structurées :
- * === PLATEFORME / CONSOLE ===
- * [X] Titre | Type | Région | Loose : ... | Complet : ...
+ * CollectionParserService - Import de collections existantes :
+ *  - format RetroVault : === PLATEFORME === puis [X] Titre | Type | Région | Loose : … | Complet : …
+ *  - tableaux CSV / TSV / Excel (en-têtes reconnus : titre, plateforme, statut, état, année, prix…)
+ *  - export JSON RetroVault
+ *  - simple liste (un titre par ligne)
  */
 import { CatalogService } from './CatalogService.js';
 
+const HW = /^(game boy( color| advance( sp)?| pocket)?|nintendo (ds|3ds|2ds|switch|64|wii( u)?|gamecube|entertainment system)|super nintendo|snes|nes|n64|gamecube|wii( u)?|mega drive|master system|game gear|dreamcast|saturn|playstation( [1-5]| portable)?|ps[1-5]|psp|xbox( 360| one| series [xs])?|atari \d+|lynx|jaguar|neo geo)( color| advance| sp| pocket| lite| xl| mini| classic| slim| fat| oled| pal| ntsc| model \d| modèle \d| édition .*| edition .*)*$/i;
+const COLLECTOR = /collector|limited|limitée|édition (spéciale|limitée|collector)|special edition|steelbook|anniversar|gold edition|pikachu/i;
+const OWNED = /^(x|oui|yes|y|1|true|vrai|poss[ée]d[ée]s?|owned|j'ai|have)$/i;
+
+function splitCsv(line, d) {
+  const out = []; let cur = ''; let q = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') { if (q && line[i + 1] === '"') { cur += '"'; i++; } else q = !q; }
+    else if (ch === d && !q) { out.push(cur); cur = ''; }
+    else cur += ch;
+  }
+  out.push(cur);
+  return out.map((x) => x.trim());
+}
+
 export class CollectionParserService {
+  static #build(r, i) {
+    const title = r.title || `Élément ${i + 1}`;
+    const section = r.section || 'Rétro';
+    const isConsole = /console/i.test(`${r.subType || ''} ${section}`) || HW.test(title);
+    const slug = `${section}-${title}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const catalogItem = {
+      id: r.id || `cat-${slug || i}`,
+      title,
+      category: isConsole ? 'console' : 'game',
+      brand: CatalogService.inferBrand(`${section} ${title}`),
+      platform: section,
+      year: r.year || null,
+      isCollector: COLLECTOR.test(`${title} ${r.subType || ''}`),
+      image: '',
+      source: 'import-list'
+    };
+    const entry = {
+      userId: null,
+      itemId: catalogItem.id,
+      status: r.owned ? 'owned' : 'missing',
+      condition: r.condition || (r.owned ? 'Possédé' : 'Manquant'),
+      priceLoose: r.priceLoose || '',
+      priceComplete: r.priceComplete || '',
+      image: '',
+      updatedAt: new Date().toISOString()
+    };
+    return { catalogItem, entry };
+  }
+
+  /** Point d'entrée : détecte le format tout seul. */
+  static parseAny(raw, sheetName = '') {
+    const t = String(raw || '').replace(/^\uFEFF/, '').trim();
+    if (!t) return [];
+    if (/^\s*\[\s*[xX]?\s*\]/m.test(t)) return this.parseText(t);
+    if (/^[\[{]/.test(t)) {
+      try {
+        const j = JSON.parse(t);
+        const arr = Array.isArray(j) ? j : (j.collection || j.items || []);
+        return arr.filter((x) => x && x.title).map((x, i) => {
+          const pair = this.#build({ id: x.itemId || x.id, title: x.title, section: x.platform, owned: x.status !== 'missing', condition: x.condition, priceLoose: x.priceLoose, priceComplete: x.priceComplete, year: x.year, subType: x.category === 'console' ? 'console' : '' }, i);
+          if (x.category) pair.catalogItem.category = x.category;
+          if (x.brand) pair.catalogItem.brand = x.brand;
+          if (typeof x.isCollector === 'boolean') pair.catalogItem.isCollector = x.isCollector;
+          pair.catalogItem.image = pair.entry.image = x.image || '';
+          return pair;
+        });
+      } catch { /* pas du JSON valide : on tente le tableau */ }
+    }
+    return this.parseTable(t, sheetName);
+  }
+
+  static parseTable(text, sheetName = '') {
+    const lines = String(text).split(/\r?\n/).filter((l) => l.trim());
+    if (!lines.length) return [];
+    const count = (c) => (lines[0].split(c).length - 1);
+    const delim = [';', '\t', ','].sort((a, b) => count(b) - count(a)).find((c) => count(c) > 0) || null;
+    const rows = lines.map((l) => (delim ? splitCsv(l, delim) : [l.replace(/^[-*•\d.)\s]+/, '').trim()]));
+    const head = rows[0].map((h) => h.toLowerCase());
+    const idx = (re) => head.findIndex((h) => re.test(h));
+    const c = {
+      title: idx(/titre|title|^nom$|^name$|^jeu$|^game$|produit/),
+      platform: idx(/plateforme|platform|console|syst/),
+      status: idx(/statut|status|poss|owned|^have/),
+      region: idx(/r[ée]gion/),
+      cond: idx(/[ée]tat|condition|complet/),
+      year: idx(/ann[ée]e|year|date/),
+      price: idx(/prix|price|valeur|value/)
+    };
+    const hasHeader = c.title >= 0;
+    const get = (r, i) => (i >= 0 ? (r[i] || '').trim() : '');
+    return (hasHeader ? rows.slice(1) : rows).map((r, i) => {
+      const title = hasHeader ? get(r, c.title) : (r[0] || '');
+      if (!title) return null;
+      const platform = hasHeader ? get(r, c.platform) : (r[1] || '');
+      return this.#build({
+        title,
+        section: platform || sheetName,
+        owned: c.status < 0 ? true : OWNED.test(get(r, c.status)),
+        condition: get(r, c.cond) || get(r, c.region),
+        priceLoose: get(r, c.price),
+        year: Number(get(r, c.year).match(/\d{4}/)?.[0]) || null
+      }, i);
+    }).filter(Boolean);
+  }
+
   static parseText(rawText) {
     const lines = String(rawText || '').split(/\r?\n/);
-    let currentSection = 'Rétro';
+    let section = 'Rétro';
     const results = [];
-
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i].trim();
       if (!line) continue;
-
-      const sectionMatch = line.match(/^===\s*(.+?)\s*===$/);
-      if (sectionMatch) {
-        currentSection = sectionMatch[1].trim();
-        continue;
-      }
-
-      const itemMatch = line.match(/^\[\s*([xX])?\s*\]\s*(.+)$/);
-      if (!itemMatch) continue;
-
-      const isOwned = Boolean(itemMatch[1]);
-      const parts = itemMatch[2].trim().split('|').map((p) => p.trim());
-
-      const title = parts[0] || `Élément ${i + 1}`;
-      const subType = parts[1] || '';
-      const region = parts[2] || 'PAL';
-      const priceLoose = parts[3] || '';
-      const priceComplete = parts[4] || '';
-
-      const hw = /^(game boy( color| advance( sp)?| pocket)?|nintendo (ds|3ds|2ds|switch|64|wii( u)?|gamecube|entertainment system)|super nintendo|snes|nes|n64|gamecube|wii( u)?|mega drive|master system|game gear|dreamcast|saturn|playstation( [1-5]| portable)?|ps[1-5]|psp|xbox( 360| one| series [xs])?|atari \d+|lynx|jaguar|neo geo)( color| advance| sp| pocket| lite| xl| mini| classic| slim| fat| oled| pal| ntsc| model \d| modèle \d| édition .*| edition .*)*$/i;
-      const isConsole = /console/i.test(`${subType} ${currentSection}`) || hw.test(title);
-      const isCollector = /collector|limited|limitée|édition (spéciale|limitée|collector)|special edition|steelbook|anniversar|gold edition|pikachu/i.test(`${title} ${subType}`);
-
-      const slug = `${currentSection}-${title}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-      const catalogItem = {
-        id: `cat-${slug || i}`,
-        title,
-        category: isConsole ? 'console' : 'game',
-        brand: CatalogService.inferBrand(`${currentSection} ${title}`),
-        platform: currentSection,
-        year: null,
-        isCollector,
-        image: '',
-        source: 'import-list'
-      };
-
-      const entry = {
-        userId: null,
-        itemId: catalogItem.id,
-        status: isOwned ? 'owned' : 'missing',
-        condition: region || (isOwned ? 'Possédé' : 'Manquant'),
-        priceLoose,
-        priceComplete,
-        image: '',
-        updatedAt: new Date().toISOString()
-      };
-
-      results.push({ catalogItem, entry });
+      const sm = line.match(/^===\s*(.+?)\s*===$/);
+      if (sm) { section = sm[1].trim(); continue; }
+      const im = line.match(/^\[\s*([xX])?\s*\]\s*(.+)$/);
+      if (!im) continue;
+      const parts = im[2].trim().split('|').map((p) => p.trim());
+      results.push(this.#build({
+        title: parts[0], subType: parts[1] || '', section, owned: Boolean(im[1]),
+        condition: parts[2] || 'PAL', priceLoose: parts[3] || '', priceComplete: parts[4] || ''
+      }, i));
     }
-
     return results;
   }
 }

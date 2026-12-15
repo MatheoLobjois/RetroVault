@@ -97,12 +97,24 @@ export class StorageService {
     return all.filter((e) => e.userId === userId);
   }
 
-  async saveUserEntry(entry) {
+  async saveUserEntry(entry, { silent = false } = {}) {
     const key = entry.key || `${entry.userId}::${entry.itemId}`;
-    return this.#put(STORES.COLLECTIONS, { ...entry, key });
+    const saved = await this.#put(STORES.COLLECTIONS, { ...entry, key });
+    if (!silent) this.hooks?.saved?.(saved);
+    return saved;
   }
 
-  async deleteUserEntry(userId, itemId) {
-    return this.#delete(STORES.COLLECTIONS, `${userId}::${itemId}`);
+  async deleteUserEntry(userId, itemId, { silent = false } = {}) {
+    await this.#delete(STORES.COLLECTIONS, `${userId}::${itemId}`);
+    if (!silent) this.hooks?.deleted?.(userId, itemId);
+  }
+
+  async getCatalogItem(id) {
+    const db = await this.dbPromise;
+    return new Promise((resolve, reject) => {
+      const req = db.transaction(STORES.CATALOG).objectStore(STORES.CATALOG).get(id);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    });
   }
 }

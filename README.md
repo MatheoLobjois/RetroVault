@@ -29,7 +29,30 @@ retrovault/
 - **Wikidata** (gratuit, sans clé) : jeux *et* consoles, avec année et image quand elles existent.
 - **RAWG** (optionnel) : renseigner `RAWG_KEY` en haut de `js/services/CatalogService.js` (clé gratuite sur rawg.io/apidocs). Ne jamais publier une clé que vous ne voulez pas rendre publique.
 
-## Limites actuelles
-- Les comptes et collections sont stockés **dans le navigateur** (IndexedDB) : plusieurs profils sur le même appareil, mais pas de synchronisation entre appareils. Un vrai multi-appareils demande un backend gratuit (Firebase ou Supabase).
-- Le partage d'amis se fait par **lien** (liste des manquants encodée dans l'URL).
-- La photo est stockée et compressée ; les infos se chargent via le bouton « 🔎 Auto » à partir du nom saisi.
+## Synchronisation entre appareils (Firebase, gratuit)
+Sans configuration, l'app marche en **mode local** (profils + PIN dans le navigateur). Pour des comptes utilisables sur PC, mobile et tablette, avec synchro en temps réel :
+1. Sur https://console.firebase.google.com : **Ajouter un projet** (Analytics inutile).
+2. **Build > Authentication > Commencer > E-mail/Mot de passe** : activer.
+3. **Authentication > Paramètres > Domaines autorisés** : ajouter `<votre-pseudo>.github.io`.
+4. **Build > Firestore Database > Créer** (mode production), puis onglet **Règles** et coller :
+```
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}
+```
+5. **Paramètres du projet > Vos applications > Web (</>)** : copier `apiKey`, `authDomain`, `projectId`, `appId` dans `js/config.js`, puis commit/push.
+
+La clé Firebase web n'est pas secrète : ce sont les règles Firestore ci-dessus qui protègent les données (chacun ne lit que sa collection).
+
+## Photo, import
+- **Photo** : le texte visible (titre sur la jaquette, nom sur la console) est lu dans le navigateur (Tesseract.js, téléchargé à la 1re utilisation) puis cherché sur Wikidata. Résultat à vérifier : la lecture marche surtout sur du texte net, pas sur les logos très stylisés. Le bouton « 🔎 Auto » refait la recherche depuis le nom saisi.
+- **Import** : `.txt` (format `=== PLATEFORME ===` + `[X]`), `.csv`, `.xlsx`/`.xls` (colonnes reconnues : titre, plateforme, statut, état, année, prix), `.json` (export RetroVault) ou simple liste d'un titre par ligne.
+
+## Limites
+- Partage entre amis : par **lien** (liste des manquants encodée dans l'URL), pas de liste d'amis dans l'app.
+- Hors configuration Firebase, les données restent dans le navigateur de l'appareil.

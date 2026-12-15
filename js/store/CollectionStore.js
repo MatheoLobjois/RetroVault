@@ -62,6 +62,12 @@ export class CollectionStore {
     this.state.loadingSearch = false;
   }
 
+  async reload() {
+    this.state.catalog = await this.storage.getCatalog();
+    await this.#loadUserData(this.state.activeUser.id);
+    this.#notify();
+  }
+
   async switchUser(user) {
     this.state.activeUser = user;
     await this.#loadUserData(user.id);

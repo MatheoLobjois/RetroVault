@@ -5,6 +5,7 @@ import { StorageService } from './services/StorageService.js';
 import { AuthService } from './services/AuthService.js';
 import { CatalogService } from './services/CatalogService.js';
 import { ScannerService } from './services/ScannerService.js';
+import { CloudService } from './services/CloudService.js';
 import { ShareService } from './services/ShareService.js';
 import { CollectionParserService } from './services/CollectionParserService.js';
 import { CollectionStore } from './store/CollectionStore.js';
@@ -12,6 +13,7 @@ import { CollectionStore } from './store/CollectionStore.js';
 const storage = new StorageService();
 const auth = new AuthService(storage);
 const catalogService = new CatalogService(storage);
+const cloud = new CloudService();
 
 let store = null;
 let pendingLoginUserId = null;
@@ -180,7 +182,7 @@ async function openUserModal() {
   const listEl = document.getElementById('user-list');
   listEl.innerHTML = '';
 
-  users.forEach((u) => {
+  users.filter((u) => !u.cloud || u.id === store.state.activeUser.id).forEach((u) => {
     const isCurrent = u.id === store.state.activeUser.id;
     const row = document.createElement('div');
     row.className = `user-row ${isCurrent ? 'active-user' : ''}`;
@@ -210,6 +212,7 @@ async function openUserModal() {
   });
 
   document.getElementById('pin-login-box').classList.add('hidden');
+  updateCloudUI();
   document.getElementById('user-modal').classList.add('open');
 }
 
@@ -284,6 +287,7 @@ function bindEvents() {
       document.getElementById('item-category').value = guess.category;
       document.getElementById('item-collector').checked = guess.isCollector;
       showToast('Photo compressée !');
+      identifyFromPhoto(file);
     } catch {
       showToast('Lecture photo impossible.');
     }
@@ -296,12 +300,7 @@ function bindEvents() {
     const results = await catalogService.searchExternal(title);
     const hit = results[0];
     if (!hit) return showToast('Aucun résultat, complète à la main.');
-    document.getElementById('item-title').value = hit.title;
-    document.getElementById('item-category').value = hit.category;
-    document.getElementById('item-brand').value = hit.brand;
-    document.getElementById('item-platform').value = hit.platform || '';
-    document.getElementById('item-year').value = hit.year || '';
-    document.getElementById('item-collector').checked = hit.isCollector;
+    fillFromHit(hit);
     showToast(`Infos chargées : ${hit.title}${hit.year ? ' (' + hit.year + ')' : ''}`);
   });
 
@@ -366,16 +365,30 @@ function bindEvents() {
   document.getElementById('import-list-file').addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const text = await file.text();
-    document.getElementById('list-text-input').value = text;
-    const parsed = CollectionParserService.parseText(text);
-    await store.importParsedList(parsed);
-    showToast(`${parsed.length} éléments importés depuis ${file.name} !`);
+    try {
+      showToast('Lecture du fichier…');
+      let parsed;
+      if (/\.xlsx?$/i.test(file.name)) {
+        const sheets = await ScannerService.readSpreadsheet(file);
+        parsed = sheets.flatMap(({ name, csv }) => CollectionParserService.parseAny(csv, name));
+      } else {
+        const text = await file.text();
+        parsed = CollectionParserService.parseAny(text);
+      }
+      if (!parsed.length) return showToast('Aucun élément reconnu dans ce fichier.');
+      await store.importParsedList(parsed);
+      store.setTab('explore');
+      showToast(`${parsed.length} éléments importés depuis ${file.name} !`);
+    } catch (err) {
+      console.error(err);
+      showToast(`Import impossible : ${err.message}`);
+    }
+    e.target.value = '';
   });
 
   document.getElementById('btn-parse-text').addEventListener('click', async () => {
     const raw = document.getElementById('list-text-input').value;
-    const parsed = CollectionParserService.parseText(raw);
+    const parsed = CollectionParserService.parseAny(raw);
     if (parsed.length === 0) {
       showToast('Aucune ligne [ ] ou [X] détectée.');
       return;
@@ -414,13 +427,161 @@ function bindEvents() {
   });
 }
 
+
+/* ===== Photo : OCR + préremplissage ===== */
+function fillFromHit(hit) {
+  document.getElementById('item-title').value = hit.title;
+  document.getElementById('item-category').value = hit.category;
+  document.getElementById('item-brand').value = hit.brand;
+  document.getElementById('item-platform').value = hit.platform || '';
+  document.getElementById('item-year').value = hit.year || '';
+  document.getElementById('item-collector').checked = hit.isCollector;
+}
+
+async function identifyFromPhoto(file) {
+  try {
+    showToast('Lecture du texte sur la photo… (1re fois : ~10 Mo à télécharger)');
+    const text = await ScannerService.readText(file);
+    for (const q of ScannerService.textToQueries(text)) {
+      const hits = await catalogService.searchExternal(q);
+      if (hits.length) {
+        fillFromHit(hits[0]);
+        return showToast(`Reconnu : ${hits[0].title}${hits[0].year ? ' (' + hits[0].year + ')' : ''} — vérifie avant d'ajouter`);
+      }
+    }
+    showToast('Texte non reconnu : saisis le nom puis clique 🔎 Auto.');
+  } catch (err) {
+    console.warn(err);
+    showToast('Lecture automatique indisponible : saisis le nom puis 🔎 Auto.');
+  }
+}
+
+/* ===== Cloud : comptes + synchro temps réel ===== */
+const CLOUD_ERRORS = {
+  'auth/invalid-credential': 'E-mail ou mot de passe incorrect.',
+  'auth/wrong-password': 'E-mail ou mot de passe incorrect.',
+  'auth/user-not-found': 'E-mail ou mot de passe incorrect.',
+  'auth/email-already-in-use': 'Cet e-mail a déjà un compte.',
+  'auth/weak-password': 'Mot de passe trop court (6 caractères min.).',
+  'auth/invalid-email': 'E-mail invalide.',
+  'auth/network-request-failed': 'Réseau indisponible.',
+  'auth/unauthorized-domain': 'Domaine non autorisé : ajoute-le dans Firebase > Authentication > Paramètres > Domaines autorisés.'
+};
+const cloudMsg = (e) => CLOUD_ERRORS[e.code] || e.message;
+const localIdOf = (fbUser) => `cloud-${fbUser.uid}`;
+let stopWatch = null;
+let syncChain = Promise.resolve();
+
+async function cloudLocalUser(fbUser) {
+  const user = { id: localIdOf(fbUser), name: fbUser.displayName || (fbUser.email || 'Compte').split('@')[0], pinHash: '', cloud: true, createdAt: new Date().toISOString() };
+  await storage.saveUser(user);
+  return user;
+}
+
+async function cloudPush(entry) {
+  if (!cloud.user || entry.userId !== localIdOf(cloud.user)) return;
+  try { await cloud.push(entry, await storage.getCatalogItem(entry.itemId)); }
+  catch (e) { console.warn(e); showToast('Synchronisation cloud impossible (hors ligne ?)'); }
+}
+
+async function cloudRemove(userId, itemId) {
+  if (!cloud.user || userId !== localIdOf(cloud.user)) return;
+  try { await cloud.remove(itemId); } catch (e) { console.warn(e); }
+}
+
+async function applyRemote(docs) {
+  const uid = localIdOf(cloud.user);
+  const remoteIds = new Set();
+  for (const d of docs) {
+    if (!d?.entry) continue;
+    remoteIds.add(d.entry.itemId);
+    if (d.catalogItem) await storage.saveCatalogItem(d.catalogItem);
+    await storage.saveUserEntry({ ...d.entry, userId: uid }, { silent: true });
+  }
+  for (const e of await storage.getUserEntries(uid)) {
+    if (!remoteIds.has(e.itemId)) await storage.deleteUserEntry(uid, e.itemId, { silent: true });
+  }
+  if (store.state.activeUser.id === uid) await store.reload();
+}
+
+function startWatch() {
+  stopWatch?.();
+  stopWatch = cloud.watch(
+    (docs) => { syncChain = syncChain.then(() => applyRemote(docs)).catch((e) => console.warn(e)); },
+    (err) => { console.warn(err); showToast('Synchro cloud interrompue : vérifie les règles Firestore.'); }
+  );
+}
+
+async function enterCloudSession(fbUser, migrateFromUserId = null) {
+  const user = await cloudLocalUser(fbUser);
+  if (migrateFromUserId) {
+    for (const e of await storage.getUserEntries(migrateFromUserId)) {
+      const { key, ...rest } = e;
+      await storage.saveUserEntry({ ...rest, userId: user.id }); // le hook l'envoie au cloud
+    }
+  }
+  await store.switchUser(user);
+  startWatch();
+}
+
+function updateCloudUI() {
+  const logged = Boolean(cloud.user);
+  document.getElementById('cloud-form').classList.toggle('hidden', !cloud.enabled || logged);
+  document.getElementById('btn-cloud-logout').classList.toggle('hidden', !logged);
+  document.getElementById('cloud-status').textContent = !cloud.enabled
+    ? 'Non configuré : renseigne js/config.js (voir README) pour synchroniser tes appareils.'
+    : logged ? `Connecté : ${cloud.user.email} — collection synchronisée sur tous tes appareils.`
+      : 'Connecte-toi pour retrouver ta collection sur tous tes appareils.';
+}
+
+function bindCloudEvents() {
+  storage.hooks = { saved: cloudPush, deleted: cloudRemove };
+  const val = (id) => document.getElementById(id).value.trim();
+
+  document.getElementById('cloud-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const u = await cloud.signIn(val('cloud-email'), document.getElementById('cloud-password').value);
+      await enterCloudSession(u);
+      updateCloudUI(); closeUserModal();
+      showToast(`Connecté : ${u.displayName || u.email}`);
+    } catch (err) { showToast(cloudMsg(err)); }
+  });
+
+  document.getElementById('btn-cloud-signup').addEventListener('click', async () => {
+    const name = val('cloud-name'), email = val('cloud-email'), pw = document.getElementById('cloud-password').value;
+    if (!name || !email || !pw) return showToast('Pseudo, e-mail et mot de passe requis.');
+    try {
+      const prev = store.state.activeUser;
+      const u = await cloud.signUp(name, email, pw);
+      await enterCloudSession(u, prev.cloud ? null : prev.id);
+      updateCloudUI(); closeUserModal();
+      showToast('Compte créé : ta collection actuelle a été envoyée dans le cloud.');
+    } catch (err) { showToast(cloudMsg(err)); }
+  });
+
+  document.getElementById('btn-cloud-logout').addEventListener('click', async () => {
+    stopWatch?.(); stopWatch = null;
+    await cloud.signOut();
+    const users = await auth.getUsers();
+    await store.switchUser(users.find((u) => !u.cloud) || users[0]);
+    updateCloudUI(); closeUserModal();
+    showToast('Déconnecté du cloud.');
+  });
+}
+
 (async function start() {
   try {
   const users = await auth.ensureDefaultUsers();
-  store = new CollectionStore(storage, catalogService, users[0]);
+  await cloud.init().catch((e) => console.warn('Cloud indisponible', e));
+    let firstUser = users.find((u) => !u.cloud) || users[0];
+    if (cloud.user) firstUser = await cloudLocalUser(cloud.user);
+    store = new CollectionStore(storage, catalogService, firstUser);
   store.subscribe(render);
   bindEvents();
   await store.init(ShareService.parseSharedWishlistFromHash());
+    if (cloud.user) startWatch();
+    bindCloudEvents();
   } catch (err) {
     console.error(err);
     document.body.insertAdjacentHTML('afterbegin', `<p style="padding:16px;background:#7f1d1d;color:#fff">Erreur au démarrage : ${escapeHTML(err.message)}. Ouvre la console (F12) ; si IndexedDB est bloqué (navigation privée ?), réessaie en navigation normale.</p>`);
