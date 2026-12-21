@@ -1,16 +1,17 @@
 /**
  * App - Contrôleur principal (BD interne + RAWG.io direct + Multi-utilisateur)
  */
-import { StorageService } from './services/StorageService.js?v=8';
-import { AuthService } from './services/AuthService.js?v=8';
-import { CatalogService } from './services/CatalogService.js?v=8';
-import { ScannerService } from './services/ScannerService.js?v=8';
-import { createCloud } from './services/CloudService.js?v=8';
-import { PdfService } from './services/PdfService.js?v=8';
-import { FORMATS, FORMAT_KEYS, FORMAT_HELP, stripPriceLabel } from './formats.js?v=8';
-import { ShareService } from './services/ShareService.js?v=8';
-import { CollectionParserService } from './services/CollectionParserService.js?v=8';
-import { CollectionStore } from './store/CollectionStore.js?v=8';
+import { StorageService } from './services/StorageService.js?v=9';
+import { AuthService } from './services/AuthService.js?v=9';
+import { CatalogService } from './services/CatalogService.js?v=9';
+import { ScannerService } from './services/ScannerService.js?v=9';
+import { createCloud } from './services/CloudService.js?v=9';
+import { PdfService } from './services/PdfService.js?v=9';
+import { checkPassword, passwordHint } from './passwordPolicy.js?v=9';
+import { FORMATS, FORMAT_KEYS, FORMAT_HELP, stripPriceLabel } from './formats.js?v=9';
+import { ShareService } from './services/ShareService.js?v=9';
+import { CollectionParserService } from './services/CollectionParserService.js?v=9';
+import { CollectionStore } from './store/CollectionStore.js?v=9';
 
 const storage = new StorageService();
 const auth = new AuthService(storage);
@@ -18,7 +19,6 @@ const catalogService = new CatalogService(storage);
 const cloud = createCloud();
 
 let store = null;
-let pendingLoginUserId = null;
 let currentCapturedImage = '';
 
 function escapeHTML(str = '') {
@@ -130,7 +130,7 @@ function renderCard(item, mode = 'collection') {
 }
 
 function render(state) {
-  document.getElementById('active-user-name').textContent = state.activeUser.name;
+  document.getElementById('active-user-name').textContent = state.activeUser.cloud ? state.activeUser.name : 'Invité';
 
   const merged = store.getMergedCollection();
   document.getElementById('stat-owned').textContent = merged.filter((i) => i.status === 'owned').length;
@@ -204,47 +204,12 @@ function renderExplore(state, merged) {
   }
 }
 
-async function openUserModal() {
-  const users = await auth.getUsers();
-  const listEl = document.getElementById('user-list');
-  listEl.innerHTML = '';
-
-  users.filter((u) => !u.cloud || u.id === store.state.activeUser.id).forEach((u) => {
-    const isCurrent = u.id === store.state.activeUser.id;
-    const row = document.createElement('div');
-    row.className = `user-row ${isCurrent ? 'active-user' : ''}`;
-    row.innerHTML = `
-      <div>
-        <strong>${escapeHTML(u.name)}</strong>
-        <div style="font-size:0.78rem;color:var(--text-secondary);">${u.pinHash ? '🔒 PIN actif' : 'Sans PIN'} ${isCurrent ? '• Connecté' : ''}</div>
-      </div>
-      <button class="btn ${isCurrent ? 'btn-ghost' : 'btn-primary'}" data-uid="${escapeHTML(u.id)}">${isCurrent ? 'Connecté' : 'Se connecter'}</button>
-    `;
-    row.querySelector('[data-uid]').addEventListener('click', async () => {
-      if (isCurrent) return;
-      if (u.pinHash) {
-        pendingLoginUserId = u.id;
-        document.getElementById('pin-login-box').classList.remove('hidden');
-        document.getElementById('pin-login-target').textContent = u.name;
-        document.getElementById('pin-login-input').value = '';
-        document.getElementById('pin-login-input').focus();
-      } else {
-        const loggedUser = await auth.login(u.id);
-        await store.switchUser(loggedUser);
-        closeUserModal();
-        showToast(`Connecté en tant que ${loggedUser.name}`);
-      }
-    });
-    listEl.appendChild(row);
-  });
-
-  document.getElementById('pin-login-box').classList.add('hidden');
+function openUserModal() {
   updateCloudUI();
   document.getElementById('user-modal').classList.add('open');
 }
 
 function closeUserModal() {
-  pendingLoginUserId = null;
   document.getElementById('user-modal').classList.remove('open');
 }
 
@@ -266,36 +231,6 @@ function bindEvents() {
 
   document.getElementById('btn-open-users').addEventListener('click', openUserModal);
   document.getElementById('btn-close-users').addEventListener('click', closeUserModal);
-
-  document.getElementById('btn-confirm-pin').addEventListener('click', async () => {
-    if (!pendingLoginUserId) return;
-    try {
-      const pin = document.getElementById('pin-login-input').value;
-      const loggedUser = await auth.login(pendingLoginUserId, pin);
-      await store.switchUser(loggedUser);
-      closeUserModal();
-      showToast(`Connecté en tant que ${loggedUser.name}`);
-    } catch (err) {
-      showToast(err.message);
-    }
-  });
-
-  document.getElementById('create-user-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const name = document.getElementById('new-user-name').value.trim();
-    const pin = document.getElementById('new-user-pin').value.trim();
-    if (!name) return;
-    try {
-      const created = await auth.createUser(name, pin);
-      await store.switchUser(created);
-      document.getElementById('new-user-name').value = '';
-      document.getElementById('new-user-pin').value = '';
-      closeUserModal();
-      showToast(`Compte "${created.name}" créé !`);
-    } catch (err) {
-      showToast(err.message);
-    }
-  });
 
   document.getElementById('btn-open-scan').addEventListener('click', openScanModal);
   document.getElementById('btn-close-scan').addEventListener('click', closeScanModal);
@@ -580,6 +515,7 @@ async function enterCloudSession(fbUser, migrateFromUserId = null) {
 function updateCloudUI() {
   const logged = Boolean(cloud.user);
   document.getElementById('cloud-banner').classList.toggle('hidden', !cloud.enabled || logged);
+  document.getElementById('guest-note').textContent = logged ? '' : 'Tu utilises RetroVault en invité : tes données restent sur cet appareil et peuvent être perdues. Crée un compte pour les sauvegarder en ligne et retrouver tes amis.';
   friendsLoadedAt = 0;
   updateInboxBadge();
   document.getElementById('cloud-form').classList.toggle('hidden', !cloud.enabled || logged);
@@ -593,9 +529,19 @@ function updateCloudUI() {
 function bindCloudEvents() {
   storage.hooks = { saved: cloudPush, deleted: cloudRemove };
   const val = (id) => document.getElementById(id).value.trim();
+  const pwInput = document.getElementById('cloud-password');
+  document.getElementById('pw-hint').textContent = passwordHint();
+  document.getElementById('cloud-show-pw').addEventListener('change', (e) => { pwInput.type = e.target.checked ? 'text' : 'password'; });
+  const setCloudError = (msg) => {
+    const el = document.getElementById('cloud-error');
+    el.textContent = msg || '';
+    el.classList.toggle('hidden', !msg);
+    if (msg) showToast(msg);
+  };
 
   document.getElementById('cloud-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    setCloudError('');
     try {
       const prev = store.state.activeUser;
       const prevCount = prev.cloud ? 0 : (await storage.getUserEntries(prev.id)).length;
@@ -604,19 +550,22 @@ function bindCloudEvents() {
       await enterCloudSession(u, migrate ? prev.id : null);
       updateCloudUI(); closeUserModal();
       showToast(`Connecté : ${u.displayName || u.email}`);
-    } catch (err) { showToast(cloudMsg(err)); }
+    } catch (err) { setCloudError(cloudMsg(err)); }
   });
 
   document.getElementById('btn-cloud-signup').addEventListener('click', async () => {
     const name = val('cloud-name'), email = val('cloud-email'), pw = document.getElementById('cloud-password').value;
-    if (!name || !email || !pw) return showToast('Pseudo, e-mail et mot de passe requis.');
+    setCloudError('');
+    if (!name || !email || !pw) return setCloudError('Pseudo, e-mail et mot de passe requis.');
+    const pwError = checkPassword(pw);
+    if (pwError) return setCloudError(pwError);
     try {
       const prev = store.state.activeUser;
       const u = await cloud.signUp(name, email, pw);
       await enterCloudSession(u, prev.cloud ? null : prev.id);
       updateCloudUI(); closeUserModal();
       showToast('Compte créé : ta collection actuelle a été envoyée dans le cloud.');
-    } catch (err) { showToast(cloudMsg(err)); }
+    } catch (err) { setCloudError(cloudMsg(err)); }
   });
 
   document.getElementById('btn-cloud-logout').addEventListener('click', async () => {
@@ -821,7 +770,7 @@ async function initCloudInBackground() {
     bindDbViewer();
     bindFriends();
     await store.init(ShareService.parseSharedWishlistFromHash());
-    document.getElementById('app-version').textContent = 'v8 ✓';
+    document.getElementById('app-version').textContent = 'v9 ✓';
     window.__rvBooted = true;
     if (storage.fallbackReason) showStorageWarning(storage.fallbackReason);
     initCloudInBackground(); // en arrière-plan : n'empêche jamais l'affichage

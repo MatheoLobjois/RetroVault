@@ -5,8 +5,8 @@
  *  - export JSON RetroVault
  *  - simple liste (un titre par ligne)
  */
-import { CatalogService } from './CatalogService.js?v=8';
-import { parseFormat, splitFormatTag } from '../formats.js?v=8';
+import { CatalogService } from './CatalogService.js?v=9';
+import { parseFormat, splitFormatTag } from '../formats.js?v=9';
 
 const HW = /^(game boy( color| advance( sp)?| pocket)?|nintendo (ds|3ds|2ds|switch|64|wii( u)?|gamecube|entertainment system)|super nintendo|snes|nes|n64|gamecube|wii( u)?|mega drive|master system|game gear|dreamcast|saturn|playstation( [1-5]| portable)?|ps[1-5]|psp|xbox( 360| one| series [xs])?|atari \d+|lynx|jaguar|neo geo)( color| advance| sp| pocket| lite| xl| mini| classic| slim| fat| oled| pal| ntsc| model \d| modèle \d| édition .*| edition .*)*$/i;
 const COLLECTOR = /collector|limited|limitée|édition (spéciale|limitée|collector)|special edition|steelbook|anniversar|gold edition|pikachu/i;

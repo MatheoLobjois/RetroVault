@@ -6,7 +6,8 @@
  * Conçu pour beaucoup d'utilisateurs simultanés : la synchro ne télécharge jamais toute la collection à chaque tour.
  * Un tour = 1 appel RPC minuscule (empreinte). Si l'empreinte change, on ne relit que les lignes modifiées.
  */
-import { SUPABASE_CONFIG } from '../config.js?v=8';
+import { SUPABASE_CONFIG } from '../config.js?v=9';
+import { SYMBOLS, MAX_LENGTH } from '../passwordPolicy.js?v=9';
 
 const SB_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/+esm';
 const POLL_MS = 20000;
@@ -16,16 +17,28 @@ const CHUNK = 50;
 
 const FR = [
   [/invalid login credentials/i, 'E-mail ou mot de passe incorrect.'],
-  [/already registered/i, 'Cet e-mail a déjà un compte.'],
-  [/at least \d+ characters|weak|password/i, 'Mot de passe refusé (8 caractères minimum, mélange de types).'],
-  [/valid email|invalid format/i, 'E-mail invalide.'],
+  [/already registered|already been registered/i, 'Cet e-mail a déjà un compte.'],
+  [/valid email|invalid format|unable to validate email/i, 'E-mail invalide.'],
   [/email not confirmed/i, 'E-mail non confirmé : clique sur le lien reçu par mail.'],
   [/rate limit|too many/i, 'Trop de tentatives, réessaie dans quelques minutes.'],
   [/duplicate key|23505/i, 'Demande déjà en cours, ou vous êtes déjà amis.'],
-  [/row-level security|violates row-level|permission denied/i, "Action non autorisée (êtes-vous bien amis ?)."],
+  [/row-level security|violates row-level|permission denied/i, 'Action non autorisée (êtes-vous bien amis ?).'],
   [/failed to fetch|network/i, 'Réseau indisponible.']
 ];
-const frErr = (e) => new Error((FR.find(([re]) => re.test(`${e?.message || ''} ${e?.code || ''}`)) || [])[1] || e?.message || 'Erreur inconnue');
+
+/** Traduit une erreur Supabase en message clair ; les erreurs inconnues restent lisibles (texte d'origine). */
+function frMessage(e) {
+  const raw = String(e?.message || '');
+  let m;
+  if (/at least one character of each/i.test(raw)) return `Mot de passe refusé : il faut une minuscule, une majuscule, un chiffre et un symbole parmi ${SYMBOLS.split('').join(' ')} (les accents, € et § ne comptent pas comme symboles).`;
+  if ((m = raw.match(/at least (\d+) characters/i))) return `Mot de passe trop court : ${m[1]} caractères minimum.`;
+  if (/password/i.test(raw) && /longer than|at most|too long|72/i.test(raw)) return `Mot de passe trop long : ${MAX_LENGTH} caractères maximum.`;
+  if (/known to be weak|pwned|leaked|compromised/i.test(raw)) return 'Ce mot de passe figure dans une fuite de données connue : choisis-en un autre.';
+  if (/different from the old password/i.test(raw)) return "Le nouveau mot de passe doit être différent de l'ancien.";
+  const hit = FR.find(([re]) => re.test(`${raw} ${e?.code || ''}`));
+  return hit ? hit[1] : (raw || 'Erreur inconnue');
+}
+const frErr = (e) => new Error(frMessage(e));
 
 export class SupabaseCloudService {
   constructor() {

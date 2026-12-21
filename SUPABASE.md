@@ -22,10 +22,11 @@ select tablename, rowsecurity from pg_tables where schemaname = 'public';   -- t
 ```
 
 ## 4. Réglages d'authentification (menu **Authentication**)
-1. **Sign In / Providers** (ou *Providers*) :
-   - **Email** activé ; **Confirm email = ON** ; **Secure email change = ON** ; **Secure password change = ON** (si présents).
-   - **Mot de passe** : longueur minimale **10**, exiger minuscules, majuscules, chiffres, symboles (cherche *Password*). *Prevent leaked passwords* si ton offre le propose.
-   - **Allow anonymous sign-ins = OFF**. Désactive tous les autres fournisseurs (Google, GitHub, Phone…).
+1. **Authentication > Sign In / Providers** :
+   - En haut de la page, section réglages généraux : **Allow new users to sign up = ON** (indispensable pour s'inscrire) et **Allow anonymous sign-ins = OFF**.
+   - Dans la liste des fournisseurs, clique sur la ligne **Email** pour la déplier : **Enable Email provider = ON**, **Confirm email = ON**, **Secure email change = ON**, **Secure password change = ON** (ou « Require recent login » selon la version).
+   - Dans la même fenêtre **Email** : longueur minimale du mot de passe **10**, exigences (minuscules, majuscules, chiffres, symboles), et **Prevent leaked passwords = ON** si ton offre le propose.
+   - Les autres fournisseurs (Google, GitHub, Phone…) restent **désactivés**. Clique **Save** après chaque modification.
 2. **URL Configuration** :
    - **Site URL** : `https://TON-PSEUDO.github.io/RetroVault/`
    - **Redirect URLs** : la même URL exacte, **sans joker** (`*`).
@@ -35,23 +36,23 @@ select tablename, rowsecurity from pg_tables where schemaname = 'public';   -- t
 
 ## 5. E-mails de confirmation (important)
 Le serveur d'e-mail par défaut de Supabase est limité à **quelques messages par heure** : avec plusieurs inscriptions rapprochées, certaines échoueront (« email rate limit exceeded »). Deux options :
-- **Recommandé** : un SMTP personnalisé. **Authentication > Emails > SMTP Settings** (ou *Project Settings > Authentication*) : **Enable custom SMTP**, puis les identifiants d'un service gratuit (Resend, Brevo…), un expéditeur du type `no-reply@ton-domaine`. Teste avec un compte à toi.
+- **Recommandé** : un SMTP personnalisé. **Authentication > Emails > SMTP Settings** : **Enable custom SMTP**, puis les identifiants d'un service gratuit (Resend, Brevo…), un expéditeur du type `no-reply@ton-domaine`. Teste avec un compte à toi.
 - **Petit groupe d'amis seulement** : désactive *Confirm email*. Plus simple, mais n'importe qui peut créer un compte avec une fausse adresse.
 
 Avec *Confirm email = ON* : à l'inscription l'app affiche « Compte créé ! Confirme ton e-mail ». Le lien reçu rouvre l'app et te connecte. Si tu avais déjà une collection **sur cet appareil**, l'app te propose de l'envoyer vers ton compte au moment de la connexion.
 
 ## 6. Récupérer les clés et les mettre dans l'app
-1. **Project Settings > API** (ou *API Keys*).
-2. Copie **Project URL** (`https://xxxx.supabase.co`) et la clé publique : **anon public** (ou **publishable**, `sb_publishable_…`).
-3. Dans le dépôt, ouvre `js/config.js` :
+1. En haut de la page de ton projet, clique sur le bouton **Connect** : la fenêtre affiche le **Project URL** (`https://xxxx.supabase.co`) et la clé **publishable** (`sb_publishable_…`). Autre chemin : **Settings > API Keys**, onglet *API Keys*, section *Publishable key* (clique « Create new API Keys » s'il n'y en a pas encore).
+2. Utilise la clé **publishable**. Les anciennes clés `anon` / `service_role` sont en cours de retrait par Supabase.
+3. Dans le dépôt, ouvre `js/config.js` (le champ s'appelle `anonKey`, mais il accepte la clé publishable) :
 ```js
 export const SUPABASE_CONFIG = {
   url: 'https://xxxx.supabase.co',
-  anonKey: 'ta-cle-anon-ou-publishable'
+  anonKey: 'sb_publishable_...'
 };
 ```
-4. **Jamais** la clé `service_role` ni « secret » dans le dépôt : elle contourne toute la sécurité.
-5. Commit + push. Attends 1 à 2 minutes (GitHub Pages), ouvre le site et fais **Ctrl+Maj+R**. Le badge doit afficher **v8 ✓**.
+4. **Jamais** la clé `secret` (`sb_secret_…`) ni `service_role` dans le dépôt : elle contourne toute la sécurité.
+5. Commit + push. Attends 1 à 2 minutes (GitHub Pages), ouvre le site et fais **Ctrl+Maj+R**. Le badge doit afficher **v9 ✓**.
 
 ## 7. Premier test
 1. Sur le site : icône profil > **Compte en ligne** > pseudo (3 à 20 caractères, lettres/chiffres/_ ; c'est ton identifiant d'ami), e-mail, mot de passe > **Créer le compte**. Confirme l'e-mail si demandé, puis connecte-toi.
@@ -63,11 +64,11 @@ export const SUPABASE_CONFIG = {
 ## 8. Vérifier la sécurité
 - **Visiteur non connecté** (doit être refusé) :
 ```bash
-curl -s "https://xxxx.supabase.co/rest/v1/entries?select=*" -H "apikey: TA_CLE_PUBLIQUE"
+curl -s "https://xxxx.supabase.co/rest/v1/entries?select=*" -H "apikey: sb_publishable_..."
 # attendu : une erreur « permission denied » (code 42501), jamais des données
 ```
 - **Database > Advisors** : lance *Security Advisor* et *Performance Advisor* : aucune alerte « RLS disabled » ni « function search_path mutable ».
-- **Project Settings > API** : **Exposed schemas** = `public` uniquement ; **Max rows** = 1000.
+- **Integrations > Data API > Settings** (ou *Project Settings > Data API* selon la version) : **Exposed schemas** = `public` uniquement (retire les schémas inutiles) ; **Max rows** = 1000 ; si la page liste des **Exposed tables**, les 4 tables (`profiles`, `entries`, `friendships`, `shares`) doivent être activées (le script SQL leur donne déjà les bons droits).
 - **Database > Settings** : **SSL enforcement = ON**.
 - **Database > Publications** : `supabase_realtime` ne contient aucune table de l'app (Realtime n'est pas utilisé).
 - Entre deux comptes : le 2e compte ne voit jamais les « J'ai » du 1er, ni ses photos, et ne voit ses manquants qu'une fois amis.
@@ -83,7 +84,8 @@ curl -s "https://xxxx.supabase.co/rest/v1/entries?select=*" -H "apikey: TA_CLE_P
 ## 10. Dépannage
 | Symptôme | Cause probable et remède |
 |---|---|
-| « Invalid API key » | Mauvaise clé ou espace en trop dans `config.js` ; reprends la clé *anon/publishable* |
+| « Mot de passe refusé » alors qu'il est long et fort | Supabase n'accepte comme **symbole** que ``! @ # $ % ^ & * ( ) _ + - = [ ] { } ; ' : " \ | < > ? , . / ` ~`` (pas é, €, §, £…) et **72 caractères maximum**. L'app te dit précisément ce qui manque ; coche « Afficher le mot de passe » pour vérifier ta saisie |
+| « Invalid API key » | Mauvaise clé ou espace en trop dans `config.js` ; reprends la clé **publishable** (bouton Connect) |
 | « Failed to fetch » / rien ne se connecte | URL du projet fausse ; l'URL doit finir par `.supabase.co` (avec un domaine personnalisé, ajoute-le dans `connect-src` de la CSP dans `index.html`) ; ou projet en pause |
 | « Email rate limit exceeded » | Trop d'e-mails de confirmation : configure le SMTP personnalisé (étape 5) |
 | « Action non autorisée (êtes-vous bien amis ?) » | `schema.sql` pas exécuté en entier, ou vous n'êtes pas encore amis |

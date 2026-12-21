@@ -31,10 +31,10 @@ async function boot({ withIndexedDB = true, social = false, loggedOut = false } 
   return w;
 }
 
-test('e2e : parcours complet (recherche, ajout, import, profils, partage)', async () => {
+test('e2e : parcours complet (recherche, ajout, import, partage)', async () => {
   const w = await boot();
   const d = w.document;
-  assert.equal(d.getElementById('app-version').textContent, 'v8 ✓');
+  assert.equal(d.getElementById('app-version').textContent, 'v9 ✓');
   assert.ok(/Aucun élément/.test(d.getElementById('items-grid').innerHTML));
 
   const si = d.getElementById('search-input');
@@ -52,12 +52,6 @@ test('e2e : parcours complet (recherche, ajout, import, profils, partage)', asyn
   d.getElementById('list-text-input').value = '=== GAME BOY ===\n[X] Tetris | Principal | PAL\n[ ] Pokémon Bleu | Principal | PAL';
   d.getElementById('btn-parse-text').click(); await wait(500);
   assert.equal(d.querySelectorAll('#items-grid .item-card').length, 3);
-
-  d.getElementById('btn-open-users').click(); await wait();
-  d.getElementById('new-user-name').value = 'Alex'; d.getElementById('new-user-pin').value = '1234';
-  d.getElementById('create-user-form').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true })); await wait(800);
-  assert.equal(d.getElementById('active-user-name').textContent, 'Alex');
-  assert.equal(d.querySelectorAll('#items-grid .item-card').length, 0, 'chaque profil a sa collection');
 
   let shared = '';
   w.navigator.clipboard = { writeText: async (t) => { shared = t; } };
@@ -79,7 +73,7 @@ test('e2e : la vue « base de données » affiche contenu et source', async () =
 test("e2e : IndexedDB bloqué => l'app démarre quand même, avec avertissement", async () => {
   const w = await boot({ withIndexedDB: false });
   const d = w.document;
-  assert.equal(d.getElementById('app-version').textContent, 'v8 ✓');
+  assert.equal(d.getElementById('app-version').textContent, 'v9 ✓');
   assert.equal(w.__rvBooted, true);
   assert.ok(!d.getElementById('storage-warning').classList.contains('hidden'));
   d.getElementById('list-text-input').value = '[X] Tetris | Principal | PAL';
@@ -192,5 +186,19 @@ test('e2e : à la connexion, la collection locale peut être envoyée vers le co
   assert.equal(d.getElementById('active-user-name').textContent, 'Moi');
   assert.equal(w.__fakeState.pushed.length, 2, 'les 2 éléments locaux sont envoyés au compte');
   assert.ok(d.getElementById('cloud-banner').classList.contains('hidden'), 'bannière masquée une fois connecté');
+  w.close();
+});
+
+test('e2e : fenêtre « Mon compte » sans profils locaux ni PIN, avec aide mot de passe', async () => {
+  const w = await boot();
+  const d = w.document;
+  assert.equal(d.getElementById('active-user-name').textContent, 'Invité');
+  d.getElementById('btn-open-users').click(); await wait(200);
+  assert.ok(d.getElementById('user-modal').classList.contains('open'));
+  assert.equal(d.getElementById('create-user-form'), null);
+  assert.equal(d.getElementById('pin-login-box'), null);
+  assert.equal(d.getElementById('new-user-pin'), null);
+  assert.match(d.getElementById('guest-note').textContent, /invité/);
+  assert.match(d.getElementById('pw-hint').textContent, /72/);
   w.close();
 });

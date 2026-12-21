@@ -138,11 +138,11 @@
   <div id="user-modal" class="modal-backdrop">
     <div class="modal-box">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-        <h3>Comptes & Connexion</h3>
+        <h3>Mon compte</h3>
         <button id="btn-close-users" class="btn btn-ghost">✕</button>
       </div>
 
-      <div id="user-list" class="user-list"></div>
+      <p id="guest-note" class="muted" style="margin-bottom:12px;"></p>
 
       <div id="cloud-box" class="panel-card" style="padding:14px;margin-bottom:14px;">
         <h4 style="margin-bottom:8px;font-size:0.95rem;">☁️ Compte en ligne (PC, mobile, tablette)</h4>
@@ -150,7 +150,10 @@
         <form id="cloud-form">
           <div class="form-group"><input id="cloud-name" class="input-field" type="text" placeholder="Pseudo d'ami (3-20 : lettres, chiffres, _)" maxlength="20" /></div>
           <div class="form-group"><input id="cloud-email" class="input-field" type="email" placeholder="E-mail" autocomplete="username" /></div>
-          <div class="form-group"><input id="cloud-password" class="input-field" type="password" placeholder="Mot de passe (6 caractères min.)" autocomplete="current-password" /></div>
+          <div class="form-group"><input id="cloud-password" class="input-field" type="password" placeholder="Mot de passe" autocomplete="current-password" maxlength="72" /></div>
+          <label style="display:flex;align-items:center;gap:6px;font-size:0.82rem;margin:-4px 0 6px;cursor:pointer;"><input id="cloud-show-pw" type="checkbox" /> Afficher le mot de passe</label>
+          <p id="pw-hint" class="muted" style="margin:0 0 10px;"></p>
+          <p id="cloud-error" class="hidden" style="color:#fca5a5;font-size:0.86rem;margin:0 0 10px;"></p>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button type="submit" class="btn btn-primary">Se connecter</button>
             <button type="button" id="btn-cloud-signup" class="btn btn-ghost">Créer le compte</button>
@@ -158,27 +161,6 @@
         </form>
         <button id="btn-cloud-logout" class="btn btn-danger hidden">Se déconnecter du cloud</button>
       </div>
-
-      <div id="pin-login-box" class="panel-card hidden" style="padding:14px;margin-bottom:14px;">
-        <p style="margin-bottom:8px;">Code PIN requis pour <strong id="pin-login-target"></strong> :</p>
-        <div style="display:flex;gap:8px;">
-          <input id="pin-login-input" class="input-field" type="password" inputmode="numeric" placeholder="Code PIN" style="flex:1;" />
-          <button id="btn-confirm-pin" class="btn btn-primary">Connexion</button>
-        </div>
-      </div>
-
-      <form id="create-user-form" class="panel-card" style="padding:14px;margin-bottom:0;">
-        <h4 style="margin-bottom:8px;font-size:0.95rem;">Créer un nouvel utilisateur</h4>
-        <div class="form-group">
-          <label for="new-user-name">Nom d'utilisateur *</label>
-          <input id="new-user-name" class="input-field" type="text" required placeholder="Ex: Alex" />
-        </div>
-        <div class="form-group">
-          <label for="new-user-pin">Code PIN (optionnel)</label>
-          <input id="new-user-pin" class="input-field" type="password" inputmode="numeric" placeholder="Ex: 1234" />
-        </div>
-        <button type="submit" class="btn btn-primary" style="width:100%;">Créer et connecter</button>
-      </form>
     </div>
   </div>
 
@@ -308,7 +290,7 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="js/boot-guard.js?v=8"></script>
-  <script type="module" src="js/app.js?v=8"></script>
+  <script src="js/boot-guard.js?v=9"></script>
+  <script type="module" src="js/app.js?v=9"></script>
 </body>
 </html>

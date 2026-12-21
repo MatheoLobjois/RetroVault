@@ -6,7 +6,8 @@ import * as jspdf from 'jspdf';
 
 import { CatalogService } from '../js/services/CatalogService.js';
 import { CollectionParserService as P } from '../js/services/CollectionParserService.js';
-import { AuthService } from '../js/services/AuthService.js';
+import { checkPassword, passwordHint, SYMBOLS } from '../js/passwordPolicy.js';
+import { SupabaseCloudService } from '../js/services/SupabaseCloudService.js';
 import { ShareService } from '../js/services/ShareService.js';
 import { PdfService } from '../js/services/PdfService.js';
 import { StorageService } from '../js/services/StorageService.js';
@@ -99,35 +100,41 @@ test('constructeur déduit sans faux positif', () => {
   assert.equal(CatalogService.inferBrand('Truc inconnu'), 'Autre');
 });
 
-/* ---------- PIN ---------- */
-function fakeStorage(users = []) {
-  return { getUsers: async () => users, saveUser: async (u) => { const i = users.findIndex((x) => x.id === u.id); if (i >= 0) users[i] = u; else users.push(u); return u; } };
-}
-
-test('PIN : salé, étiré, jamais en clair', async () => {
-  const a = await AuthService.hashPin('1234');
-  const b = await AuthService.hashPin('1234');
-  assert.match(a, /^pbkdf2\$150000\$/);
-  assert.notEqual(a, b); // sel aléatoire
-  assert.ok(!a.includes('1234'));
-  assert.equal(await AuthService.verifyPin('1234', a), true);
-  assert.equal(await AuthService.verifyPin('0000', a), false);
+/* ---------- Mot de passe (règles Supabase) ---------- */
+test('mot de passe : accepte un mot de passe fort, même très long (40 caractères)', () => {
+  assert.equal(checkPassword('Ab3!' + 'xYz9_'.repeat(7) + 'k'), '');
+  assert.equal(checkPassword('Retro-Vault2026!'), '');
+  assert.equal(checkPassword('A'.repeat(30) + 'b1!' + 'c'.repeat(30)), '');
 });
 
-test('PIN : ancien format SHA-256 accepté puis migré', async () => {
-  const legacy = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('4321'))).toString('hex');
-  const users = [{ id: 'u1', name: 'A', pinHash: legacy }];
-  const auth = new AuthService(fakeStorage(users));
-  await auth.login('u1', '4321');
-  assert.match(users[0].pinHash, /^pbkdf2\$/);
+test('mot de passe : explique précisément ce qui manque', () => {
+  assert.match(checkPassword('motdepasse1234'), /majuscule/);
+  assert.match(checkPassword('MOTDEPASSE1234'), /minuscule/);
+  assert.match(checkPassword('Motdepasse!!!!'), /chiffre/);
+  assert.match(checkPassword('Motdepasse1234'), /symbole/);
+  assert.match(checkPassword('Mdp1!'), /trop court/);
+  assert.match(checkPassword('Aa1!' + 'x'.repeat(80)), /72/);
 });
 
-test('PIN : verrouillage après 5 échecs, PIN invalide refusé', async () => {
-  const users = [{ id: 'u1', name: 'A', pinHash: await AuthService.hashPin('1234') }];
-  const auth = new AuthService(fakeStorage(users));
-  for (let i = 0; i < 5; i++) await assert.rejects(auth.login('u1', '0000'), /incorrect/);
-  await assert.rejects(auth.login('u1', '1234'), /Trop d'essais/);
-  await assert.rejects(new AuthService(fakeStorage([])).createUser('X', 'abc'), /PIN/);
+test('mot de passe : €, é, § ne sont PAS des symboles pour Supabase', () => {
+  assert.match(checkPassword('Motdepassé1234€'), /symbole/);
+  assert.match(checkPassword('Motdepasse1234§'), /symbole/);
+  assert.equal(checkPassword('Motdepasse1234%'), '');
+  assert.ok(passwordHint().includes('72'));
+  for (const c of '!@#$%^&*()_+-=[]{};\':"|<>?,./`~') assert.ok(SYMBOLS.includes(c), `symbole ${c}`);
+});
+
+test('Supabase : les erreurs de mot de passe du serveur sont traduites précisément (jamais un message générique)', async () => {
+  const failWith = async (message) => {
+    const s = new SupabaseCloudService();
+    s.sb = { auth: { signUp: async () => ({ data: {}, error: { message } }) } };
+    return assert.rejects(s.signUp('pseudo', 'a@b.co', 'x'), (e) => { failWith.last = e.message; return true; }).then(() => failWith.last);
+  };
+  assert.match(await failWith('Password should contain at least one character of each: abcdefghijklmnopqrstuvwxyz, ABCDEFGHIJKLMNOPQRSTUVWXYZ, 0123456789, !@#$%^&*()_+-=[]{};\':"|<>?,./`~.'), /symbole/);
+  assert.match(await failWith('Password should be at least 12 characters.'), /12 caractères minimum/);
+  assert.match(await failWith('Password is known to be weak and easy to guess, please choose a different one.'), /fuite/);
+  assert.match(await failWith('Password cannot be longer than 72 characters'), /72/);
+  assert.equal(await failWith('Quelque chose d\'inattendu'), 'Quelque chose d\'inattendu', 'erreur inconnue : texte d\'origine conservé');
 });
 
 /* ---------- Lien de partage ---------- */

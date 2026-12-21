@@ -1,4 +1,4 @@
-import { FORMAT_KEYS } from '../formats.js?v=8';
+import { FORMAT_KEYS } from '../formats.js?v=9';
 
 /**
  * CollectionStore - Relie la base interne `catalog_db` (seed + cache RAWG.io)

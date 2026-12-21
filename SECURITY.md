@@ -13,7 +13,7 @@ Utilise **Security > Report a vulnerability** (signalement privé GitHub) sur ce
 | Espionnage via la liste d'amis | Recherche par pseudo **exact** uniquement (pas de liste d'utilisateurs), un ami ne voit que titre/plateforme des manquants (jamais photos ni « J'ai ») |
 | Spam et abus | Quotas en base : 5000 éléments, 200 demandes d'amis, 30 partages/heure ; contenu des messages affiché sans interprétation HTML |
 | Surcharge | Synchro par différences (requête minuscule ~20 s, pas de requête onglet caché), index sur toutes les clés de jointure, mesures de charge dans le README |
-| Vol du PIN local | PBKDF2-SHA256 salé (150 000 itérations), verrouillage 30 s après 5 échecs. Le PIN est un verrou de confort : les données locales restent lisibles par qui contrôle le navigateur |
+| Accès aux comptes | Authentification Supabase (mots de passe hachés côté serveur, jamais stockés dans l'app). Sans compte, mode « invité » : données locales sur l'appareil, sans mot de passe |
 | Dépendances vulnérables | Dependabot (npm + GitHub Actions), `npm audit` en CI, actions épinglées par SHA |
 | Code vulnérable | ESLint (règles no-eval etc.), CodeQL `security-extended`, tests de sécurité automatisés |
 

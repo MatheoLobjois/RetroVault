@@ -37,7 +37,7 @@ Sans configuration, les données restent **dans le navigateur de l'appareil** (I
 ### Mise en place (résumé)
 1. https://supabase.com : **New project** (région UE, par ex. Paris ou Francfort). Note le mot de passe de la base, il ne sert pas dans l'app.
 2. **SQL Editor > New query** : colle **tout** le contenu de `supabase/schema.sql` puis **Run**. Le script est rejouable : tu peux le relancer après une mise à jour sans rien perdre.
-3. **Project Settings > API** : copie *Project URL* et la clé **anon public** (ou « publishable » si ton projet la propose) dans `SUPABASE_CONFIG` de `js/config.js`, puis commit/push. **Jamais** la clé `service_role` ou « secret » dans le dépôt.
+3. Bouton **Connect** (ou **Settings > API Keys**) : copie le *Project URL* et la clé **publishable** (`sb_publishable_…`) dans `SUPABASE_CONFIG` de `js/config.js`, puis commit/push. **Jamais** la clé « secret » ou `service_role` dans le dépôt.
 4. Applique les réglages de sécurité ci-dessous.
 5. Dans l'app : crée un compte (le **pseudo** devient ton identifiant d'ami), puis onglet **Amis**.
 
@@ -65,7 +65,7 @@ Les intitulés exacts varient un peu selon les versions du tableau de bord.
 - *Sessions* : expiration du JWT 3600 s (défaut), **Refresh token rotation = ON** (défaut).
 
 **API et base de données**
-- *Settings > API* : **Exposed schemas = `public` seulement**, Max rows = 1000.
+- *Integrations > Data API > Settings* : **Exposed schemas = `public` seulement**, Max rows = 1000.
 - *Database > Settings* : **SSL enforcement = ON**.
 - *Database > Advisors* (Security et Performance) : lance l'analyse après le script SQL ; il ne doit rester aucune alerte « RLS disabled » ni « function search_path mutable ».
 - *Database > Publications* : la publication `supabase_realtime` ne doit contenir **aucune** de ces tables (l'app n'utilise pas Realtime).
@@ -81,7 +81,7 @@ Les intitulés exacts varient un peu selon les versions du tableau de bord.
 - **Quotas anti-abus** (dans la base) : 5000 éléments par compte, 200 demandes d'amis, 30 partages par heure.
 
 ## Alternative : Firebase (utilisée seulement si Supabase n'est pas configuré)
-Sans configuration, l'app marche en **mode local** (profils + PIN dans le navigateur). Pour des comptes utilisables sur PC, mobile et tablette, avec synchro en temps réel :
+Sans configuration, l'app marche en **mode local** (mode invité : données dans le navigateur). Pour des comptes utilisables sur PC, mobile et tablette, avec synchro en temps réel :
 1. Sur https://console.firebase.google.com : **Ajouter un projet** (Analytics inutile).
 2. **Build > Authentication > Commencer > E-mail/Mot de passe** : activer.
 3. **Authentication > Paramètres > Domaines autorisés** : ajouter `<votre-pseudo>.github.io`.
@@ -125,7 +125,7 @@ Un élément n'a qu'un format à la fois (si tu possèdes le même jeu en loose 
 | Détection de secrets | Gitleaks | `ci.yml` |
 | Analyse statique | CodeQL `security-extended` | `.github/workflows/codeql.yml` |
 | Chaîne d'approvisionnement | Actions épinglées par SHA, scripts CDN avec SRI + versions figées | workflows, `ScannerService.js`, `PdfService.js` |
-| Durcissement du site | CSP stricte (`<meta>`), PIN PBKDF2, entrées validées et bornées, Row Level Security | `index.html`, `AuthService.js`, `ShareService.js`, SQL ci-dessus |
+| Durcissement du site | CSP stricte (`<meta>`), entrées validées et bornées, Row Level Security | `index.html`, `AuthService.js`, `ShareService.js`, SQL ci-dessus |
 
 Modèle de menaces et limites : voir `SECURITY.md`.
 
@@ -133,8 +133,8 @@ Modèle de menaces et limites : voir `SECURITY.md`.
 **Clé RAWG historique** : l'ancienne clé (`56509a2b…`) est dans l'historique git public. Révoque-la sur rawg.io si elle est à toi, ou ignore-la si elle ne l'est pas : elle n'est plus utilisée.
 
 ## Si la page reste vide
-- Le badge **v8 ✓** à côté du logo confirme que le JavaScript a démarré. Sinon : Ctrl+Maj+R (rechargement forcé) ou navigation privée — GitHub Pages garde les fichiers en cache ~10 min. Une bannière rouge affiche l'erreur exacte.
-- Après chaque mise à jour, augmente le numéro `?v=8` (index.html et imports) pour forcer le rechargement.
+- Le badge **v9 ✓** à côté du logo confirme que le JavaScript a démarré. Sinon : Ctrl+Maj+R (rechargement forcé) ou navigation privée — GitHub Pages garde les fichiers en cache ~10 min. Une bannière rouge affiche l'erreur exacte.
+- Après chaque mise à jour, augmente le numéro `?v=9` (index.html et imports) pour forcer le rechargement.
 
 ## Stockage local bloqué
 Si ton navigateur bloque le stockage du site (navigation privée, « bloquer les cookies et données de sites »), l'app démarre quand même en **mémoire** avec un bandeau d'avertissement : les données ne sont pas conservées. Autorise le stockage pour le site, ou utilise un compte en ligne (Supabase).
