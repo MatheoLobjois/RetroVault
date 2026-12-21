@@ -1,7 +1,10 @@
 /**
  * PdfService - PDF de la liste des manquants : nom du jeu + console (jsPDF chargé à la demande).
  */
-const JSPDF_URL = 'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js';
+import { FORMATS, FORMAT_HELP } from '../formats.js?v=8';
+
+const JSPDF_URL = 'https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js';
+const JSPDF_SRI = 'sha384-qovJwSBbRDPP5cEjCp8S0UP66wrvnjaa60XMOGzTNanrThcrGfXfnZkvgY8N1KT3';
 
 export class PdfService {
   /** jsPDF (polices standard) ne gère que le Latin-1 : on remplace le reste proprement. */
@@ -16,7 +19,7 @@ export class PdfService {
     if (window.jspdf) return Promise.resolve();
     return new Promise((resolve, reject) => {
       const el = document.createElement('script');
-      el.src = JSPDF_URL; el.onload = resolve;
+      el.src = JSPDF_URL; el.integrity = JSPDF_SRI; el.crossOrigin = 'anonymous'; el.onload = resolve;
       el.onerror = () => reject(new Error('Chargement de jsPDF impossible (hors ligne ?)'));
       document.head.appendChild(el);
     });
@@ -48,7 +51,9 @@ export class PdfService {
     doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(110);
     const date = new Date().toLocaleDateString('fr-FR');
     doc.text(c(`RetroVault${ownerName ? ` - ${ownerName}` : ''} - ${date} - ${items.length} élément${items.length > 1 ? 's' : ''}`), left, y);
-    doc.setTextColor(0); y += 10;
+    y += 5.5; doc.setFontSize(8.5);
+    doc.text(c(`Format recherché : ${FORMAT_HELP}`), left, y);
+    doc.setFontSize(10); doc.setTextColor(0); y += 9;
 
     for (const [name, list] of PdfService.group(items)) {
       if (y > 262) { doc.addPage(); y = 20; }
@@ -58,7 +63,7 @@ export class PdfService {
       y += 8;
       doc.setFont('helvetica', 'normal'); doc.setFontSize(10.5);
       for (const it of list) {
-        const label = `${it.title}${it.year ? ` (${it.year})` : ''}${it.isCollector ? ' [Collector]' : ''}`;
+        const label = `${it.title}${it.year ? ` (${it.year})` : ''}${FORMATS[it.format] ? ` - ${FORMATS[it.format]}` : ''}${it.isCollector ? ' [Collector]' : ''}`;
         const lines = doc.splitTextToSize(c(label), maxW);
         if (y + lines.length * 5.2 > 282) { doc.addPage(); y = 20; }
         doc.setDrawColor(90); doc.rect(left + 3, y - 3.2, 3.2, 3.2);

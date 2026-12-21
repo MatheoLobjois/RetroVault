@@ -1,3 +1,5 @@
+import { FORMAT_KEYS } from '../formats.js?v=8';
+
 /**
  * CollectionStore - Relie la base interne `catalog_db` (seed + cache RAWG.io)
  * et la collection personnelle de chaque utilisateur (`user_collections`).
@@ -19,7 +21,8 @@ export class CollectionStore {
         search: '',
         status: 'all',    // 'all' | 'owned' | 'missing'
         category: 'all',  // 'all' | 'console' | 'game' | 'collector'
-        brand: 'all'
+        brand: 'all',
+        format: 'all'     // 'all' | 'loose' | 'boxed' | 'complete' | 'none'
       }
     };
   }
@@ -142,13 +145,23 @@ export class CollectionStore {
       status,
       condition: extra.condition || (status === 'owned' ? 'Possédé' : 'Manquant'),
       image: extra.image || '',
+      format: FORMAT_KEYS.includes(extra.format) ? extra.format : '',
       priceLoose: extra.priceLoose || '',
+      priceBoxed: extra.priceBoxed || '',
       priceComplete: extra.priceComplete || '',
       updatedAt: new Date().toISOString()
     };
     await this.storage.saveUserEntry(entry);
     this.state.userEntries = await this.storage.getUserEntries(this.state.activeUser.id);
     this.state.searchSuggestions = this.state.searchSuggestions.filter((s) => s.id !== catalogItem.id);
+    this.#notify();
+  }
+
+  async setFormat(itemId, format) {
+    const current = this.state.userEntries.find((e) => e.itemId === itemId);
+    if (!current) return;
+    await this.storage.saveUserEntry({ ...current, format: FORMAT_KEYS.includes(format) ? format : '', updatedAt: new Date().toISOString() });
+    this.state.userEntries = await this.storage.getUserEntries(this.state.activeUser.id);
     this.#notify();
   }
 
@@ -172,6 +185,7 @@ export class CollectionStore {
   }
 
   async importParsedList(parsedPairs) {
+    parsedPairs = parsedPairs.slice(0, 5000); // garde-fou : évite de figer le navigateur
     for (const { catalogItem, entry } of parsedPairs) {
       await this.storage.saveCatalogItem(catalogItem);
       await this.storage.saveUserEntry({

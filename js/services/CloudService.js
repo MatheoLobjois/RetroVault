@@ -3,8 +3,8 @@
  * users/{uid}/entries/{itemId} = { entry, catalogItem }
  * Désactivé automatiquement si js/config.js est vide.
  */
-import { FIREBASE_CONFIG, SUPABASE_CONFIG } from '../config.js?v=4';
-import { SupabaseCloudService } from './SupabaseCloudService.js?v=4';
+import { FIREBASE_CONFIG, SUPABASE_CONFIG } from '../config.js?v=8';
+import { SupabaseCloudService } from './SupabaseCloudService.js?v=8';
 
 const V = '10.12.2';
 const CDN = `https://www.gstatic.com/firebasejs/${V}`;
@@ -12,6 +12,7 @@ const CDN = `https://www.gstatic.com/firebasejs/${V}`;
 export class CloudService {
   constructor() {
     this.enabled = Boolean(FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId);
+    this.supportsSocial = false; // amis et partage : Supabase uniquement
     this.user = null;
   }
 
@@ -61,7 +62,7 @@ export class CloudService {
 
   /** Écoute en temps réel : cb(listeDesDocs). Retourne la fonction d'arrêt. */
   watch(cb, onError) {
-    return this.F.onSnapshot(this.#col(), (snap) => cb(snap.docs.map((d) => d.data())), onError);
+    return this.F.onSnapshot(this.#col(), (snap) => cb({ docs: snap.docs.map((d) => d.data()), removed: [], full: true }), onError);
   }
 }
 

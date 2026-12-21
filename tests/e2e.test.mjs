@@ -1,0 +1,196 @@
+import test, { after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { webcrypto } from 'node:crypto';
+import { JSDOM } from 'jsdom';
+import { build } from 'esbuild';
+import path from 'node:path';
+import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
+
+const bundle = (await build({ entryPoints: ['js/app.js'], bundle: true, format: 'iife', write: false, logLevel: 'silent' })).outputFiles[0].text;
+// Variante avec un faux compte en ligne (tests de l'onglet Amis)
+const fakeCloudPlugin = { name: 'fake-cloud', setup(b) { b.onResolve({ filter: /services\/CloudService\.js/ }, () => ({ path: path.resolve('tests/fakes/fake-cloud.js') })); } };
+const socialBundle = (await build({ entryPoints: ['js/app.js'], bundle: true, format: 'iife', write: false, logLevel: 'silent', plugins: [fakeCloudPlugin] })).outputFiles[0].text;
+const html = readFileSync('index.html', 'utf8');
+const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
+
+const opened = [];
+after(() => opened.forEach((w) => w.close()));
+
+async function boot({ withIndexedDB = true, social = false, loggedOut = false } = {}) {
+  const dom = new JSDOM(html, { runScripts: 'outside-only', url: 'https://user.github.io/RetroVault/', pretendToBeVisual: true });
+  const w = dom.window;
+  if (withIndexedDB) { w.indexedDB = new IDBFactory(); w.IDBKeyRange = IDBKeyRange; } // base neuve à chaque test
+  Object.defineProperty(w, 'crypto', { value: webcrypto });
+  w.TextEncoder = TextEncoder;
+  w.fetch = async () => ({ ok: true, json: async () => ({ search: [], entities: {}, query: { search: [] } }) });
+  opened.push(w);
+  if (loggedOut) w.__fakeLoggedOut = true;
+  w.eval(social ? socialBundle : bundle);
+  await wait(1200);
+  return w;
+}
+
+test('e2e : parcours complet (recherche, ajout, import, profils, partage)', async () => {
+  const w = await boot();
+  const d = w.document;
+  assert.equal(d.getElementById('app-version').textContent, 'v8 ✓');
+  assert.ok(/Aucun élément/.test(d.getElementById('items-grid').innerHTML));
+
+  const si = d.getElementById('search-input');
+  si.value = 'pokémon'; si.dispatchEvent(new w.Event('input', { bubbles: true })); await wait(900);
+  const add = d.querySelectorAll('#catalog-grid [data-add-status]');
+  assert.ok(add.length > 0, 'résultats de recherche avec boutons');
+  add[0].click(); await wait();
+  si.value = ''; si.dispatchEvent(new w.Event('input', { bubbles: true })); await wait();
+  assert.equal(d.querySelectorAll('#items-grid .item-card').length, 1);
+  assert.equal(d.getElementById('stat-owned').textContent, '1');
+
+  d.querySelector('#items-grid [data-action="toggle"]').click(); await wait();
+  assert.equal(d.getElementById('stat-missing').textContent, '1');
+
+  d.getElementById('list-text-input').value = '=== GAME BOY ===\n[X] Tetris | Principal | PAL\n[ ] Pokémon Bleu | Principal | PAL';
+  d.getElementById('btn-parse-text').click(); await wait(500);
+  assert.equal(d.querySelectorAll('#items-grid .item-card').length, 3);
+
+  d.getElementById('btn-open-users').click(); await wait();
+  d.getElementById('new-user-name').value = 'Alex'; d.getElementById('new-user-pin').value = '1234';
+  d.getElementById('create-user-form').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true })); await wait(800);
+  assert.equal(d.getElementById('active-user-name').textContent, 'Alex');
+  assert.equal(d.querySelectorAll('#items-grid .item-card').length, 0, 'chaque profil a sa collection');
+
+  let shared = '';
+  w.navigator.clipboard = { writeText: async (t) => { shared = t; } };
+  d.getElementById('btn-share-link').click(); await wait(400);
+  assert.match(shared, /#wishlist=/);
+  w.close();
+});
+
+test('e2e : la vue « base de données » affiche contenu et source', async () => {
+  const w = await boot();
+  const d = w.document;
+  d.getElementById('btn-open-db').click(); await wait(300);
+  assert.ok(d.getElementById('db-modal').classList.contains('open'));
+  assert.match(d.getElementById('db-content').textContent, /IndexedDB/);
+  assert.match(d.getElementById('db-content').textContent, /profil\(s\) local/);
+  w.close();
+});
+
+test("e2e : IndexedDB bloqué => l'app démarre quand même, avec avertissement", async () => {
+  const w = await boot({ withIndexedDB: false });
+  const d = w.document;
+  assert.equal(d.getElementById('app-version').textContent, 'v8 ✓');
+  assert.equal(w.__rvBooted, true);
+  assert.ok(!d.getElementById('storage-warning').classList.contains('hidden'));
+  d.getElementById('list-text-input').value = '[X] Tetris | Principal | PAL';
+  d.getElementById('btn-parse-text').click(); await wait(400);
+  assert.equal(d.querySelectorAll('#items-grid .item-card').length, 1, "l'app reste utilisable en mémoire");
+  w.close();
+});
+
+test('e2e : contenu hostile échappé (pas de XSS à l\'affichage)', async () => {
+  const w = await boot();
+  const d = w.document;
+  d.getElementById('list-text-input').value = '[X] <img src=x onerror=window.__xss=1> | Principal | PAL';
+  d.getElementById('btn-parse-text').click(); await wait(500);
+  assert.equal(d.querySelectorAll('#items-grid img[src="x"]').length, 0);
+  assert.equal(w.__xss, undefined);
+  assert.match(d.getElementById('items-grid').textContent, /<img src=x/);
+  w.close();
+});
+
+test('e2e : onglet Amis (liste, manquants d\'un ami, envoi, boîte de réception, XSS)', async () => {
+  const w = await boot({ social: true });
+  const d = w.document;
+  const state = w.__fakeState;
+  await wait(800); // le cloud est initialisé en arrière-plan
+  assert.equal(d.getElementById('friends-badge').textContent, '1', 'badge de messages non lus');
+
+  d.querySelector('[data-tab="friends"]').click(); await wait(500);
+  assert.ok(!d.getElementById('view-friends').classList.contains('hidden'));
+  assert.equal(d.getElementById('my-username').textContent, '@moi');
+  assert.match(d.getElementById('friend-list').textContent, /@bob/);
+
+  // le contenu envoyé par un autre utilisateur est affiché sans interprétation HTML
+  assert.equal(d.querySelectorAll('#inbox-list b').length, 0, 'pas de HTML injecté depuis un message');
+  assert.match(d.getElementById('inbox-list').textContent, /<b>ça<\/b>/);
+
+  d.querySelector('[data-fa="wish"]').click(); await wait(300);
+  assert.match(d.querySelector('.friend-wish').textContent, /Zelda <i>Wii<\/i>/);
+  assert.equal(d.querySelectorAll('.friend-wish i').length, 0);
+
+  // envoyer ses manquants à un ami
+  d.getElementById('list-text-input').value = '[ ] Pokémon X | Principal | PAL\n[ ] Pokémon Y | Principal | PAL';
+  d.getElementById('btn-parse-text').click(); await wait(500);
+  d.querySelector('[data-tab="friends"]').click(); await wait(200);
+  Object.defineProperty(w, 'prompt', { value: () => 'Salut !', configurable: true });
+  d.querySelector('[data-fa="send"]').click(); await wait(300);
+  assert.deepEqual(JSON.parse(JSON.stringify(state.sent[0])), { to: 'u-bob', n: 2, message: 'Salut !' }); // objets issus d'un autre contexte (jsdom)
+
+  // ajouter un ami (inconnu => erreur claire)
+  d.getElementById('friend-username').value = 'inconnu';
+  d.getElementById('btn-add-friend').click(); await wait(200);
+  assert.match(d.getElementById('toast').textContent, /Aucun utilisateur/);
+
+  d.querySelector('[data-fa="read"]').click(); await wait(300);
+  assert.equal(d.getElementById('friends-badge').classList.contains('hidden'), true);
+  w.close();
+});
+
+test('e2e : formats loose / en boîte / complet (carte, filtre, recherche, base)', async () => {
+  const w = await boot();
+  const d = w.document;
+  d.getElementById('list-text-input').value = '[X] Zelda (complet) | Principal | PAL\n[X] Tetris | Principal | PAL\n[ ] Mario (loose) | Principal | PAL';
+  d.getElementById('btn-parse-text').click(); await wait(600);
+  assert.equal(d.querySelectorAll('#items-grid .item-card').length, 3);
+  assert.equal(d.querySelectorAll('.format-tag.fmt-complete').length, 1, 'format lu dans le titre');
+  assert.equal(d.querySelector('[data-filter-format="complete"]').textContent, 'Complet (1)');
+  assert.equal(d.querySelector('[data-filter-format="none"]').textContent, 'Non précisé (1)');
+
+  // changer le format d'une carte
+  const tetris = [...d.querySelectorAll('#items-grid .item-card')].find((c) => /Tetris/.test(c.textContent));
+  const sel = tetris.querySelector('select[data-action="format"]');
+  sel.value = 'boxed'; sel.dispatchEvent(new w.Event('change', { bubbles: true })); await wait(300);
+  assert.equal(d.querySelectorAll('.format-tag.fmt-boxed').length, 1);
+
+  // filtrer
+  d.querySelector('[data-filter-format="boxed"]').click(); await wait(200);
+  assert.equal(d.querySelectorAll('#items-grid .item-card').length, 1);
+  assert.match(d.getElementById('items-grid').textContent, /Tetris/);
+  d.querySelector('[data-filter-format="all"]').click(); await wait(200);
+  assert.equal(d.querySelectorAll('#items-grid .item-card').length, 3);
+
+  // ajouter depuis la recherche avec un format
+  const si = d.getElementById('search-input');
+  si.value = 'pokémon'; si.dispatchEvent(new w.Event('input', { bubbles: true })); await wait(900);
+  const card = d.querySelector('#catalog-grid .item-card');
+  card.querySelector('[data-add-format]').value = 'complete';
+  card.querySelector('[data-add-status="missing"]').click(); await wait(400);
+  si.value = ''; si.dispatchEvent(new w.Event('input', { bubbles: true })); await wait(300);
+  assert.equal(d.querySelectorAll('.format-tag.fmt-complete').length, 2);
+
+  d.getElementById('btn-open-db').click(); await wait(300);
+  assert.match(d.getElementById('db-content').textContent, /Format/);
+  assert.match(d.getElementById('db-content').textContent, /En boîte/);
+  w.close();
+});
+
+test('e2e : à la connexion, la collection locale peut être envoyée vers le compte en ligne', async () => {
+  const w = await boot({ social: true, loggedOut: true });
+  const d = w.document;
+  await wait(600);
+  assert.ok(!d.getElementById('cloud-banner').classList.contains('hidden'), 'bannière « connecte-toi » visible');
+  d.getElementById('list-text-input').value = '[X] Tetris | Principal | PAL\n[ ] Zelda | Principal | PAL';
+  d.getElementById('btn-parse-text').click(); await wait(500);
+
+  d.getElementById('btn-open-users').click(); await wait(300);
+  d.getElementById('cloud-email').value = 'moi@x.io';
+  d.getElementById('cloud-password').value = 'motdepasse-solide';
+  Object.defineProperty(w, 'confirm', { value: () => true, configurable: true });
+  d.getElementById('cloud-form').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true })); await wait(800);
+
+  assert.equal(d.getElementById('active-user-name').textContent, 'Moi');
+  assert.equal(w.__fakeState.pushed.length, 2, 'les 2 éléments locaux sont envoyés au compte');
+  assert.ok(d.getElementById('cloud-banner').classList.contains('hidden'), 'bannière masquée une fois connecté');
+  w.close();
+});

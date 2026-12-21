@@ -29,29 +29,56 @@ retrovault/
 - **Wikidata** (gratuit, sans clé) : jeux *et* consoles, avec année et image quand elles existent.
 - **RAWG** (optionnel) : renseigner `RAWG_KEY` en haut de `js/services/CatalogService.js` (clé gratuite sur rawg.io/apidocs). Ne jamais publier une clé que vous ne voulez pas rendre publique.
 
-## Base de données en ligne (Supabase, gratuit) — recommandé
-Sans configuration, les données restent **dans le navigateur de l'appareil** (IndexedDB, une base locale — pas des cookies — mais propre à cet appareil). Avec Supabase, comptes et collections sont enregistrés dans une vraie base Postgres, accessible depuis tous tes appareils :
-1. Sur https://supabase.com : **New project** (retiens le mot de passe de la base, il ne sert pas dans l'app).
-2. **SQL Editor > New query**, coller puis **Run** :
-```sql
-create table public.entries (
-  user_id uuid not null references auth.users(id) on delete cascade,
-  item_id text not null,
-  entry jsonb not null,
-  catalog_item jsonb,
-  updated_at timestamptz not null default now(),
-  primary key (user_id, item_id)
-);
-alter table public.entries enable row level security;
-create policy "chacun sa collection" on public.entries
-  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
-```
-3. **Authentication > Sign In / Providers > Email** : pour simplifier, désactiver « Confirm email » (sinon chaque nouveau compte doit cliquer un lien reçu par mail avant de se connecter).
-4. **Authentication > URL Configuration** : *Site URL* = `https://<votre-pseudo>.github.io/RetroVault/`.
-5. **Project Settings > API** : copier *Project URL* et la clé **anon public** dans `SUPABASE_CONFIG` de `js/config.js`, puis commit/push.
+## Base de données en ligne (Supabase) — comptes, amis, partage
+Sans configuration, les données restent **dans le navigateur de l'appareil** (IndexedDB, pas des cookies) et peuvent être perdues si le navigateur efface le stockage. Avec Supabase, tout est enregistré dans une vraie base Postgres : collection, amis, manquants partagés. Tu retrouves tout sur n'importe quel appareil, même après avoir vidé ton navigateur.
 
-La clé *anon* est publique par conception : c'est la règle `auth.uid() = user_id` (Row Level Security) qui garantit que chacun ne lit et n'écrit que sa propre collection. **Ne mets jamais la clé `service_role` dans le dépôt.**
-La synchronisation se fait par relecture toutes les 15 s et au retour sur l'onglet (pas instantanée).
+**Guide pas à pas complet (réglages, vérifications, dépannage) : [`SUPABASE.md`](SUPABASE.md).**
+
+### Mise en place (résumé)
+1. https://supabase.com : **New project** (région UE, par ex. Paris ou Francfort). Note le mot de passe de la base, il ne sert pas dans l'app.
+2. **SQL Editor > New query** : colle **tout** le contenu de `supabase/schema.sql` puis **Run**. Le script est rejouable : tu peux le relancer après une mise à jour sans rien perdre.
+3. **Project Settings > API** : copie *Project URL* et la clé **anon public** (ou « publishable » si ton projet la propose) dans `SUPABASE_CONFIG` de `js/config.js`, puis commit/push. **Jamais** la clé `service_role` ou « secret » dans le dépôt.
+4. Applique les réglages de sécurité ci-dessous.
+5. Dans l'app : crée un compte (le **pseudo** devient ton identifiant d'ami), puis onglet **Amis**.
+
+### Ce que fait la base
+| Fonction | Table / règle |
+|---|---|
+| Comptes et pseudos uniques | `auth.users` + `profiles` (créé automatiquement) |
+| Ta collection, privée | `entries` : chacun ne lit et n'écrit que ses lignes (Row Level Security), 5000 éléments max, horodatage par le serveur |
+| Amis | `friendships` : demande par pseudo exact, acceptation par le destinataire uniquement, impossible de forger une amitié |
+| Voir les manquants d'un ami | fonction `friend_wishlist` : uniquement titre/plateforme des **manquants** d'un ami accepté, jamais les photos ni ta liste « J'ai » |
+| Envoyer ses manquants | `shares` : seulement à un ami, 30 envois par heure maximum, lisibles uniquement par l'expéditeur et le destinataire |
+| Nettoyage | supprimer un compte efface en cascade collection, amitiés et messages |
+
+Les 50 contrôles de `supabase/tests/01_rls.test.sql` (isolation entre utilisateurs, faux amis, quotas…) tournent à chaque push dans la CI sur un vrai Postgres.
+
+### Réglages Supabase pour être « full secure »
+Les intitulés exacts varient un peu selon les versions du tableau de bord.
+
+**Authentication**
+- *Sign In / Providers > Email* : **Confirm email = ON**, **Secure email change = ON**, **Secure password change = ON**. Longueur minimale du mot de passe **10**, avec minuscules, majuscules, chiffres et symboles. « Prevent leaked passwords » si ton offre le propose (Pro).
+- **Allow anonymous sign-ins = OFF**. Désactive tous les fournisseurs inutilisés (Google, GitHub, téléphone…).
+- *URL Configuration* : **Site URL** = `https://<pseudo>.github.io/RetroVault/` ; **Redirect URLs** = cette seule URL exacte, sans joker `*`.
+- **SMTP personnalisé** (Resend, Brevo… offres gratuites) : le serveur d'e-mail par défaut est limité à quelques messages par heure, donc des inscriptions échoueraient dès que plusieurs amis s'inscrivent en même temps. Sans SMTP, désactive « Confirm email » (moins sûr : e-mails non vérifiés).
+- *Rate Limits* : garde les valeurs par défaut ou baisse-les. *Attack Protection > CAPTCHA* : pas encore supporté par l'app (demande-moi de l'ajouter avant de l'activer, sinon plus personne ne peut s'inscrire).
+- *Sessions* : expiration du JWT 3600 s (défaut), **Refresh token rotation = ON** (défaut).
+
+**API et base de données**
+- *Settings > API* : **Exposed schemas = `public` seulement**, Max rows = 1000.
+- *Database > Settings* : **SSL enforcement = ON**.
+- *Database > Advisors* (Security et Performance) : lance l'analyse après le script SQL ; il ne doit rester aucune alerte « RLS disabled » ni « function search_path mutable ».
+- *Database > Publications* : la publication `supabase_realtime` ne doit contenir **aucune** de ces tables (l'app n'utilise pas Realtime).
+- Un compte Supabase et un compte GitHub protégés par **2FA**.
+
+**Ce qui ne s'automatise pas** : la clé *service_role* ne doit exister nulle part hors du tableau de bord. Si elle a fuité, régénère le secret JWT (*Settings > API*).
+
+### Tenir 50 utilisateurs simultanés, et plus
+- **Synchro légère** : chaque appareil connecté envoie une requête minuscule toutes les ~20 s (avec un décalage aléatoire pour éviter les pics, et aucune requête quand l'onglet est caché). Seules les lignes modifiées sont retéléchargées. 50 utilisateurs = environ 2,5 requêtes par seconde ; 500 utilisateurs = environ 25.
+- **Mesuré** sur la base du projet (Postgres 16, **1 seul cœur**, 100 comptes de 500 éléments, 60 clients simultanés) : environ 1 700 vérifications de synchro par seconde et 1 600 écritures par seconde, 0 erreur. La base a donc plusieurs ordres de grandeur de marge ; les limites viennent plutôt de l'offre Supabase.
+- **Photos** : compressées à ~540 px (≈ 30 Ko) ; c'est le principal poste de bande passante (offre gratuite : 5 Go/mois). Une collection de 500 photos coûte environ 15 Mo au premier chargement sur un nouvel appareil.
+- **Offre gratuite** : adaptée aux tests et à un petit groupe, mais le projet est **mis en pause après environ 1 semaine sans activité**, sans sauvegardes automatiques. Pour de vrais utilisateurs : offre **Pro** (pas de pause, sauvegardes quotidiennes, plus de ressources). Active aussi le *Spend cap*.
+- **Quotas anti-abus** (dans la base) : 5000 éléments par compte, 200 demandes d'amis, 30 partages par heure.
 
 ## Alternative : Firebase (utilisée seulement si Supabase n'est pas configuré)
 Sans configuration, l'app marche en **mode local** (profils + PIN dans le navigateur). Pour des comptes utilisables sur PC, mobile et tablette, avec synchro en temps réel :
@@ -79,9 +106,38 @@ La clé Firebase web n'est pas secrète : ce sont les règles Firestore ci-dessu
 - **Paires de jeux** : « Pokémon X et Y » est proposé en deux jeux séparés (X et Y), idem Rouge/Bleu, Soleil/Lune…
 - **Import** : `.txt` (format `=== PLATEFORME ===` + `[X]`), `.csv`, `.xlsx`/`.xls` (colonnes reconnues : titre, plateforme, statut, état, année, prix), `.json` (export RetroVault) ou simple liste d'un titre par ligne.
 
+## Formats : Loose, En boîte, Complet
+Chaque jeu ou console peut avoir un **format** :
+- **Loose** : l'objet seul (cartouche, disque, console nue), sans boîte ;
+- **En boîte** : avec sa boîte, mais sans la notice ;
+- **Complet** : boîte + notice (+ calages), le « CIB » des collectionneurs.
+
+Pour un élément **J'ai**, c'est le format que tu possèdes ; pour un **Manquant**, c'est le format que tu **cherches** (« je veux Zelda en complet »). Tu le choisis sur la carte, à l'ajout depuis la recherche ou la photo, et tu peux filtrer par format (avec compteurs). Il apparaît dans le PDF des manquants, dans les envois aux amis, dans leur vue de tes manquants et dans la vue base de données.
+**Import** : colonne `Format` (CSV/Excel), ou colonnes `Boîte` + `Notice` cochées (x/oui), ou dans une liste texte `[X] Zelda (complet)`, `| Format : Complet`, ou prix étiquetés `| Loose : 25 € | En boîte : 60 € | Complet : 120 €`.
+Un élément n'a qu'un format à la fois (si tu possèdes le même jeu en loose **et** en complet, garde le meilleur, ou ajoute-le deux fois sous des noms distincts).
+**Mise à jour Supabase** : rejoue `supabase/schema.sql` (la fonction `friend_wishlist` renvoie désormais le format).
+
+## DevSecOps
+| Étape | Outil | Où |
+|---|---|---|
+| Lint + tests (unitaires, sécurité, e2e) | ESLint, `node --test`, jsdom | `.github/workflows/ci.yml` (`npm run check` en local) |
+| Audit des dépendances | `npm audit`, Dependabot | `ci.yml`, `.github/dependabot.yml` |
+| Détection de secrets | Gitleaks | `ci.yml` |
+| Analyse statique | CodeQL `security-extended` | `.github/workflows/codeql.yml` |
+| Chaîne d'approvisionnement | Actions épinglées par SHA, scripts CDN avec SRI + versions figées | workflows, `ScannerService.js`, `PdfService.js` |
+| Durcissement du site | CSP stricte (`<meta>`), PIN PBKDF2, entrées validées et bornées, Row Level Security | `index.html`, `AuthService.js`, `ShareService.js`, SQL ci-dessus |
+
+Modèle de menaces et limites : voir `SECURITY.md`.
+
+**À activer à la main sur GitHub (Settings)** : *Code security* → Secret scanning + **Push protection**, Dependabot alerts + security updates, Private vulnerability reporting ; *Branches* → règle sur `main` exigeant les checks `Lint, tests, audit` et `Détection de secrets`.
+**Clé RAWG historique** : l'ancienne clé (`56509a2b…`) est dans l'historique git public. Révoque-la sur rawg.io si elle est à toi, ou ignore-la si elle ne l'est pas : elle n'est plus utilisée.
+
 ## Si la page reste vide
-- Le badge **v4 ✓** à côté du logo confirme que le JavaScript a démarré. Sinon : Ctrl+Maj+R (rechargement forcé) ou navigation privée — GitHub Pages garde les fichiers en cache ~10 min. Une bannière rouge affiche l'erreur exacte.
-- Après chaque mise à jour, augmente le numéro `?v=4` (index.html et imports) pour forcer le rechargement.
+- Le badge **v8 ✓** à côté du logo confirme que le JavaScript a démarré. Sinon : Ctrl+Maj+R (rechargement forcé) ou navigation privée — GitHub Pages garde les fichiers en cache ~10 min. Une bannière rouge affiche l'erreur exacte.
+- Après chaque mise à jour, augmente le numéro `?v=8` (index.html et imports) pour forcer le rechargement.
+
+## Stockage local bloqué
+Si ton navigateur bloque le stockage du site (navigation privée, « bloquer les cookies et données de sites »), l'app démarre quand même en **mémoire** avec un bandeau d'avertissement : les données ne sont pas conservées. Autorise le stockage pour le site, ou utilise un compte en ligne (Supabase).
 
 ## Limites
 - Partage entre amis : par **lien** (liste des manquants encodée dans l'URL), pas de liste d'amis dans l'app.

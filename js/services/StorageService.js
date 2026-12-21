@@ -1,12 +1,14 @@
 /**
- * StorageService - Base de données interne complète (IndexedDB)
+ * StorageService - Base de données interne (IndexedDB) avec repli en mémoire si le navigateur la bloque.
  * Stores :
- *  - users : comptes utilisateurs & authentification locale
- *  - catalog_db : base de données jeux / consoles / collectors (locale + cache API)
+ *  - users : comptes utilisateurs locaux
+ *  - catalog_db : jeux / consoles / collectors (locale + cache API)
  *  - user_collections : collection par utilisateur (statut J'ai / Manquant, photo, état)
+ * `fallbackReason` est non vide quand les données ne sont PAS conservées (stockage bloqué).
  */
 const DB_NAME = 'RetroVaultInternalDB';
 const DB_VERSION = 1;
+const OPEN_TIMEOUT_MS = 4000;
 
 export const STORES = {
   USERS: 'users',
@@ -14,13 +16,26 @@ export const STORES = {
   COLLECTIONS: 'user_collections'
 };
 
+const KEY_PATH = { users: 'id', catalog_db: 'id', user_collections: 'key' };
+
 export class StorageService {
   constructor() {
-    this.dbPromise = this.#initDB();
+    this.memory = null;
+    this.fallbackReason = '';
+    this.hooks = null; // { saved(entry), deleted(userId, itemId) } : synchro cloud
+    this.dbPromise = this.#initDB().catch((err) => {
+      this.fallbackReason = err?.message || 'IndexedDB indisponible';
+      this.memory = Object.fromEntries(Object.values(STORES).map((s) => [s, new Map()]));
+      return null;
+    });
   }
+
+  get mode() { return this.memory ? 'memory' : 'indexeddb'; }
 
   #initDB() {
     return new Promise((resolve, reject) => {
+      if (typeof indexedDB === 'undefined') return reject(new Error('IndexedDB indisponible dans ce navigateur'));
+      const timer = setTimeout(() => reject(new Error('IndexedDB ne répond pas (navigation privée ou stockage du site bloqué ?)')), OPEN_TIMEOUT_MS);
       const req = indexedDB.open(DB_NAME, DB_VERSION);
       req.onupgradeneeded = (e) => {
         const db = e.target.result;
@@ -38,15 +53,15 @@ export class StorageService {
           colStore.createIndex('userId', 'userId', { unique: false });
         }
       };
-      req.onblocked = () => reject(new Error('Base de données bloquée : ferme les autres onglets RetroVault.'));
-      setTimeout(() => reject(new Error('IndexedDB ne répond pas (navigation privée ou stockage bloqué ?)')), 8000);
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
+      req.onblocked = () => { clearTimeout(timer); reject(new Error('Base de données bloquée : ferme les autres onglets RetroVault.')); };
+      req.onsuccess = () => { clearTimeout(timer); resolve(req.result); };
+      req.onerror = () => { clearTimeout(timer); reject(req.error || new Error('Ouverture IndexedDB refusée')); };
     });
   }
 
   async #getAll(storeName) {
     const db = await this.dbPromise;
+    if (!db) return [...this.memory[storeName].values()];
     return new Promise((resolve, reject) => {
       const tx = db.transaction(storeName, 'readonly');
       const req = tx.objectStore(storeName).getAll();
@@ -57,6 +72,7 @@ export class StorageService {
 
   async #put(storeName, value) {
     const db = await this.dbPromise;
+    if (!db) { this.memory[storeName].set(value[KEY_PATH[storeName]], value); return value; }
     return new Promise((resolve, reject) => {
       const tx = db.transaction(storeName, 'readwrite');
       tx.objectStore(storeName).put(value);
@@ -67,6 +83,7 @@ export class StorageService {
 
   async #delete(storeName, key) {
     const db = await this.dbPromise;
+    if (!db) { this.memory[storeName].delete(key); return; }
     return new Promise((resolve, reject) => {
       const tx = db.transaction(storeName, 'readwrite');
       tx.objectStore(storeName).delete(key);
@@ -75,15 +92,17 @@ export class StorageService {
     });
   }
 
-  /* --- Utilisateurs (BD interne) --- */
+  /* --- Utilisateurs --- */
   getUsers() { return this.#getAll(STORES.USERS); }
   saveUser(user) { return this.#put(STORES.USERS, user); }
 
-  /* --- Base de données catalogue (BD interne) --- */
+  /* --- Catalogue --- */
   getCatalog() { return this.#getAll(STORES.CATALOG); }
   saveCatalogItem(item) { return this.#put(STORES.CATALOG, item); }
+
   async bulkSaveCatalog(items) {
     const db = await this.dbPromise;
+    if (!db) { for (const item of items) this.memory[STORES.CATALOG].set(item.id, item); return items; }
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORES.CATALOG, 'readwrite');
       const store = tx.objectStore(STORES.CATALOG);
@@ -93,7 +112,17 @@ export class StorageService {
     });
   }
 
-  /* --- Collection par utilisateur (BD interne) --- */
+  async getCatalogItem(id) {
+    const db = await this.dbPromise;
+    if (!db) return this.memory[STORES.CATALOG].get(id) || null;
+    return new Promise((resolve, reject) => {
+      const req = db.transaction(STORES.CATALOG).objectStore(STORES.CATALOG).get(id);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  /* --- Collection par utilisateur --- */
   async getUserEntries(userId) {
     const all = await this.#getAll(STORES.COLLECTIONS);
     return all.filter((e) => e.userId === userId);
@@ -109,14 +138,5 @@ export class StorageService {
   async deleteUserEntry(userId, itemId, { silent = false } = {}) {
     await this.#delete(STORES.COLLECTIONS, `${userId}::${itemId}`);
     if (!silent) this.hooks?.deleted?.(userId, itemId);
-  }
-
-  async getCatalogItem(id) {
-    const db = await this.dbPromise;
-    return new Promise((resolve, reject) => {
-      const req = db.transaction(STORES.CATALOG).objectStore(STORES.CATALOG).get(id);
-      req.onsuccess = () => resolve(req.result || null);
-      req.onerror = () => reject(req.error);
-    });
   }
 }

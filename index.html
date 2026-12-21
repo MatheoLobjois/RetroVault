@@ -4,10 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0b0e14" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://www.gstatic.com 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://commons.wikimedia.org https://upload.wikimedia.org https://media.rawg.io; connect-src 'self' https://www.wikidata.org https://*.supabase.co wss://*.supabase.co https://*.googleapis.com wss://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebaseapp.com https://cdn.jsdelivr.net https://tessdata.projectnaptha.com; frame-src https://*.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <meta name="referrer" content="no-referrer" />
   <title>RetroVault — Collection Jeux, Consoles & Collectors</title>
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
+  <noscript><p style="padding:16px;background:#7f1d1d;color:#fff">RetroVault nécessite JavaScript.</p></noscript>
+  <div id="cloud-banner" class="hidden" style="padding:8px 16px;background:#1e3a8a;color:#fff;font-size:0.88rem;text-align:center;">☁️ Connecte-toi pour sauvegarder ta collection en ligne et retrouver tes amis. <button id="btn-banner-login" class="btn btn-primary" style="margin-left:8px;padding:4px 10px;">Se connecter</button></div>
+  <div id="storage-warning" class="hidden" style="padding:10px 16px;background:#78350f;color:#fff;font-size:0.88rem;text-align:center;"></div>
   <header class="app-header">
     <div class="header-inner">
       <div class="brand-group">
@@ -62,6 +67,14 @@
           <button class="chip" data-filter-brand="Sony">Sony</button>
           <button class="chip" data-filter-brand="Autre">Autre</button>
         </div>
+
+        <div class="filter-chips" title="Loose = sans boîte · En boîte = boîte sans notice · Complet = boîte + notice">
+          <button class="chip active" data-filter-format="all">Tous formats</button>
+          <button class="chip" data-filter-format="loose" data-label="Loose">Loose</button>
+          <button class="chip" data-filter-format="boxed" data-label="En boîte">En boîte</button>
+          <button class="chip" data-filter-format="complete" data-label="Complet">Complet</button>
+          <button class="chip" data-filter-format="none" data-label="Non précisé">Non précisé</button>
+        </div>
       </div>
 
       <div id="items-grid" class="items-grid"></div>
@@ -69,6 +82,28 @@
       <div id="catalog-section" class="hidden">
         <h3 class="section-title">Jeux & consoles trouvés (BD interne & RAWG.io)</h3>
         <div id="catalog-grid" class="items-grid"></div>
+      </div>
+    </section>
+
+    <section id="view-friends" class="hidden">
+      <div id="friends-offline" class="panel-card hidden">
+        <h3>👥 Amis</h3>
+        <p id="friends-offline-msg"></p>
+        <button id="btn-friends-login" class="btn btn-primary">Compte en ligne</button>
+      </div>
+      <div id="friends-online" class="hidden">
+        <div class="panel-card">
+          <h3>Ajouter un ami</h3>
+          <p>Ton pseudo d'ami : <strong id="my-username"></strong> — donne-le à tes amis pour qu'ils t'ajoutent.</p>
+          <div style="display:flex;gap:8px;">
+            <input id="friend-username" class="input-field" style="flex:1;" maxlength="20" autocomplete="off" placeholder="Pseudo de ton ami" />
+            <button id="btn-add-friend" class="btn btn-primary">Ajouter</button>
+          </div>
+        </div>
+        <div class="panel-card"><h3>Demandes</h3><div id="friend-requests"></div></div>
+        <div class="panel-card"><h3>Mes amis</h3><div id="friend-list"></div></div>
+        <div class="panel-card"><h3>📬 Manquants reçus</h3><div id="inbox-list"></div></div>
+        <button id="btn-refresh-friends" class="btn btn-ghost">↻ Actualiser</button>
       </div>
     </section>
 
@@ -91,6 +126,7 @@
         <p>Partage ta liste de manquants via un lien ou exporte la collection de l'utilisateur connecté.</p>
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
           <button id="btn-share-link" class="btn btn-primary">🔗 Copier le lien des manquants</button>
+          <button id="btn-open-db" class="btn btn-ghost">🗄️ Voir la base de données</button>
           <button id="btn-export-pdf" class="btn btn-primary">📄 PDF des manquants</button>
           <button id="btn-export-json" class="btn btn-ghost">⬇ Exporter JSON</button>
         </div>
@@ -112,7 +148,7 @@
         <h4 style="margin-bottom:8px;font-size:0.95rem;">☁️ Compte en ligne (PC, mobile, tablette)</h4>
         <p id="cloud-status" style="margin-bottom:10px;"></p>
         <form id="cloud-form">
-          <div class="form-group"><input id="cloud-name" class="input-field" type="text" placeholder="Pseudo (pour créer un compte)" /></div>
+          <div class="form-group"><input id="cloud-name" class="input-field" type="text" placeholder="Pseudo d'ami (3-20 : lettres, chiffres, _)" maxlength="20" /></div>
           <div class="form-group"><input id="cloud-email" class="input-field" type="email" placeholder="E-mail" autocomplete="username" /></div>
           <div class="form-group"><input id="cloud-password" class="input-field" type="password" placeholder="Mot de passe (6 caractères min.)" autocomplete="current-password" /></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -217,6 +253,16 @@
           </div>
         </div>
 
+        <div class="form-group">
+          <label for="item-format">Format <span class="muted">(Loose = sans boîte · En boîte = sans notice · Complet = boîte + notice)</span></label>
+          <select id="item-format" class="select-field">
+            <option value="">Non précisé</option>
+            <option value="loose">Loose</option>
+            <option value="boxed">En boîte</option>
+            <option value="complete">Complet</option>
+          </select>
+        </div>
+
         <label style="display:flex;align-items:center;gap:8px;margin:8px 0 16px;font-size:0.9rem;cursor:pointer;">
           <input id="item-collector" type="checkbox" />
           <span>Édition Collector</span>
@@ -234,6 +280,11 @@
       <span>Explorer</span>
     </button>
 
+    <button class="nav-item" data-tab="friends">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      <span>Amis <b id="friends-badge" class="nav-badge hidden"></b></span>
+    </button>
+
     <button id="btn-open-scan" class="nav-scan-btn" aria-label="Prendre en photo" title="Prendre en photo">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
     </button>
@@ -244,24 +295,20 @@
     </button>
   </nav>
 
+  <!-- MODALE BASE DE DONNÉES (lecture seule) -->
+  <div id="db-modal" class="modal-backdrop">
+    <div class="modal-box" style="max-width:760px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <h3>🗄️ Base de données</h3>
+        <button id="btn-close-db" class="btn btn-ghost">✕</button>
+      </div>
+      <div id="db-content"></div>
+    </div>
+  </div>
+
   <div id="toast" class="toast"></div>
 
-  <script>
-    function rvBanner(msg) {
-      var b = document.getElementById("rv-banner");
-      if (!b) {
-        b = document.createElement("div"); b.id = "rv-banner";
-        b.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:999;padding:10px 16px;background:#7f1d1d;color:#fff;font:14px system-ui";
-        document.body.appendChild(b);
-      }
-      b.textContent = msg;
-    }
-    window.addEventListener("error", function (e) { rvBanner("Erreur : " + e.message); });
-    window.addEventListener("unhandledrejection", function (e) { rvBanner("Erreur : " + ((e.reason && e.reason.message) || e.reason)); });
-    setTimeout(function () {
-      if (!window.__rvBooted) rvBanner("RetroVault n'a pas démarré. Fais Ctrl+Maj+R (ou ouvre en navigation privée). Si ça persiste, ouvre la console (F12) et regarde l'erreur en rouge.");
-    }, 6000);
-  </script>
-  <script type="module" src="js/app.js?v=4"></script>
+  <script src="js/boot-guard.js?v=8"></script>
+  <script type="module" src="js/app.js?v=8"></script>
 </body>
 </html>
