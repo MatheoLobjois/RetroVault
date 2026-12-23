@@ -1,4 +1,4 @@
-import { FORMAT_KEYS } from '../formats.js?v=10';
+import { FORMAT_KEYS } from '../formats.js?v=11';
 
 /**
  * CollectionStore - Relie la base interne `catalog_db` (seed + cache RAWG.io)
@@ -15,7 +15,6 @@ export class CollectionStore {
       userEntries: [],
       searchSuggestions: [],
       loadingSearch: false,
-      sharedWishlist: null,
       activeTab: 'explore',
       filters: {
         search: '',
@@ -52,10 +51,9 @@ export class CollectionStore {
       .filter(Boolean);
   }
 
-  async init(sharedWishlist = null) {
+  async init() {
     this.state.catalog = await this.catalogService.seedIfEmpty();
     await this.#loadUserData(this.state.activeUser.id);
-    this.state.sharedWishlist = sharedWishlist;
     this.#notify();
   }
 
@@ -89,12 +87,6 @@ export class CollectionStore {
 
   resetFilters() {
     this.state.filters = { ...this.state.filters, status: 'all', category: 'all', brand: 'all', format: 'all' };
-    this.#notify();
-  }
-
-  clearSharedWishlist() {
-    this.state.sharedWishlist = null;
-    history.replaceState(null, '', window.location.pathname);
     this.#notify();
   }
 

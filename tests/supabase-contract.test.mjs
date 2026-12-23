@@ -101,8 +101,10 @@ test('contrat : connexion, push (upsert), relecture par différences, suppressio
 
 test('contrat : amis (recherche exacte, demande, doublon, acceptation, retrait)', async () => {
   const { s, db } = await connect();
-  await s.sendFriendRequest('Bob');
-  assert.ok(db.log.some((l) => l.startsWith('rpc:find_user:') && l.includes('"p_username":"bob"')), 'pseudo normalisé en minuscules');
+  await s.sendFriendRequest('@Bob');
+  db.friendships.length = 0;
+  await s.sendFriendRequest(' Bob ');
+  assert.ok(db.log.filter((l) => l.startsWith('rpc:find_user:') && l.includes('"p_username":"bob"')).length === 2, '« @Bob » et « Bob » = pseudo « bob » (arobase, espaces et majuscules ignorés)');
   assert.deepEqual(db.friendships[0], { requester: 'u1', addressee: 'u-bob' });
   await assert.rejects(s.sendFriendRequest('bob'), /déjà/);
   await assert.rejects(s.sendFriendRequest('personne'), /Aucun utilisateur/);

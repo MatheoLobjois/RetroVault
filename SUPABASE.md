@@ -52,7 +52,7 @@ export const SUPABASE_CONFIG = {
 };
 ```
 4. **Jamais** la clé `secret` (`sb_secret_…`) ni `service_role` dans le dépôt : elle contourne toute la sécurité.
-5. Commit + push. Attends 1 à 2 minutes (GitHub Pages), ouvre le site et fais **Ctrl+Maj+R**. Le badge doit afficher **v10 ✓**.
+5. Commit + push. Attends 1 à 2 minutes (GitHub Pages), ouvre le site et fais **Ctrl+Maj+R**. Le badge doit afficher **v11 ✓**.
 
 ## 7. Premier test
 1. Sur le site : icône profil > **Compte en ligne** > pseudo (3 à 20 caractères, lettres/chiffres/_ ; c'est ton identifiant d'ami), e-mail, mot de passe > **Créer le compte**. Confirme l'e-mail si demandé, puis connecte-toi.
@@ -74,7 +74,7 @@ curl -s "https://xxxx.supabase.co/rest/v1/entries?select=*" -H "apikey: sb_publi
 - Entre deux comptes : le 2e compte ne voit jamais les « J'ai » du 1er, ni ses photos, et ne voit ses manquants qu'une fois amis.
 
 ## 9. Utilisation au quotidien
-- **Voir les données** : Table Editor (`profiles`, `entries`, `friendships`, `shares`) ; dans l'app, onglet Sauvegarde > 🗄️ Voir la base de données.
+- **Voir les données** : Table Editor (`profiles`, `entries`, `friendships`, `shares`) ; dans l'app, « Mon compte » > 🗄️ Voir la base de données.
 - **Supprimer un compte** : Authentication > Users > ⋯ > Delete user : sa collection, ses amitiés et ses messages sont effacés en cascade.
 - **Sauvegarder** : l'offre gratuite n'a **pas** de sauvegardes automatiques. Exporte régulièrement avec la chaîne de connexion (bouton **Connect**, mode *Session pooler*) : `pg_dump "CHAINE_DE_CONNEXION" --schema=public --data-only -f sauvegarde.sql`. L'offre **Pro** fait des sauvegardes quotidiennes.
 - **Mettre à jour le schéma** : rejoue `supabase/schema.sql` dans le SQL Editor après chaque mise à jour du dépôt.
@@ -85,6 +85,7 @@ curl -s "https://xxxx.supabase.co/rest/v1/entries?select=*" -H "apikey: sb_publi
 | Symptôme | Cause probable et remède |
 |---|---|
 | « Mot de passe refusé » alors qu'il est long et fort | Supabase n'accepte comme **symbole** que ``! @ # $ % ^ & * ( ) _ + - = [ ] { } ; ' : " \ | < > ? , . / ` ~`` (pas é, €, §, £…) et **72 caractères maximum**. L'app te dit précisément ce qui manque ; coche « Afficher le mot de passe » pour vérifier ta saisie |
+| « Invalid path specified in request URL » | L'URL du projet contient un chemin en trop (`/rest/v1/`) : dans `config.js`, mets seulement `https://xxxx.supabase.co`. L'app retire désormais ce chemin automatiquement |
 | « Invalid API key » | Mauvaise clé ou espace en trop dans `config.js` ; reprends la clé **publishable** (bouton Connect) |
 | « Failed to fetch » / rien ne se connecte | URL du projet fausse ; l'URL doit finir par `.supabase.co` (avec un domaine personnalisé, ajoute-le dans `connect-src` de la CSP dans `index.html`) ; ou projet en pause |
 | « Email rate limit exceeded » | Trop d'e-mails de confirmation : configure le SMTP personnalisé (étape 5) |

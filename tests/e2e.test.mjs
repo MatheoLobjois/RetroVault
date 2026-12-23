@@ -7,10 +7,11 @@ import { build } from 'esbuild';
 import path from 'node:path';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 
-const bundle = (await build({ entryPoints: ['js/app.js'], bundle: true, format: 'iife', write: false, logLevel: 'silent' })).outputFiles[0].text;
+const emptyConfigPlugin = { name: 'empty-config', setup(b) { b.onResolve({ filter: /\/config\.js/ }, () => ({ path: path.resolve('tests/fakes/empty-config.js') })); } };
+const bundle = (await build({ entryPoints: ['js/app.js'], bundle: true, format: 'iife', write: false, logLevel: 'silent', plugins: [emptyConfigPlugin] })).outputFiles[0].text;
 // Variante avec un faux compte en ligne (tests de l'onglet Amis)
 const fakeCloudPlugin = { name: 'fake-cloud', setup(b) { b.onResolve({ filter: /services\/CloudService\.js/ }, () => ({ path: path.resolve('tests/fakes/fake-cloud.js') })); } };
-const socialBundle = (await build({ entryPoints: ['js/app.js'], bundle: true, format: 'iife', write: false, logLevel: 'silent', plugins: [fakeCloudPlugin] })).outputFiles[0].text;
+const socialBundle = (await build({ entryPoints: ['js/app.js'], bundle: true, format: 'iife', write: false, logLevel: 'silent', plugins: [fakeCloudPlugin, emptyConfigPlugin] })).outputFiles[0].text;
 const html = readFileSync('index.html', 'utf8');
 const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
 
@@ -31,10 +32,10 @@ async function boot({ withIndexedDB = true, social = false, loggedOut = false } 
   return w;
 }
 
-test('e2e : parcours complet (recherche, ajout, import, partage)', async () => {
+test('e2e : parcours complet (recherche, ajout, import, panneau Données)', async () => {
   const w = await boot();
   const d = w.document;
-  assert.equal(d.getElementById('app-version').textContent, 'v10 ✓');
+  assert.equal(d.getElementById('app-version').textContent, 'v11 ✓');
   assert.ok(/Aucun élément/.test(d.getElementById('items-grid').innerHTML));
 
   const si = d.getElementById('search-input');
@@ -53,10 +54,9 @@ test('e2e : parcours complet (recherche, ajout, import, partage)', async () => {
   d.getElementById('btn-parse-text').click(); await wait(500);
   assert.equal(d.querySelectorAll('#items-grid .item-card').length, 3);
 
-  let shared = '';
-  w.navigator.clipboard = { writeText: async (t) => { shared = t; } };
-  d.getElementById('btn-share-link').click(); await wait(400);
-  assert.match(shared, /#wishlist=/);
+  assert.equal(d.getElementById('btn-share-link'), null, 'plus de partage par lien');
+  assert.equal(d.getElementById('btn-export-json'), null, 'plus d\'export JSON');
+  assert.ok(d.getElementById('btn-export-pdf'), 'le PDF reste disponible');
   w.close();
 });
 
@@ -73,7 +73,7 @@ test('e2e : la vue « base de données » affiche contenu et source', async () =
 test("e2e : IndexedDB bloqué => l'app démarre quand même, avec avertissement", async () => {
   const w = await boot({ withIndexedDB: false });
   const d = w.document;
-  assert.equal(d.getElementById('app-version').textContent, 'v10 ✓');
+  assert.equal(d.getElementById('app-version').textContent, 'v11 ✓');
   assert.equal(w.__rvBooted, true);
   assert.ok(!d.getElementById('storage-warning').classList.contains('hidden'));
   d.getElementById('list-text-input').value = '[X] Tetris | Principal | PAL';

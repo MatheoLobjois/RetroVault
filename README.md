@@ -16,7 +16,6 @@ retrovault/
         ├── StorageService.js       # Persistance IndexedDB (supporte les photos)
         ├── CatalogService.js       # Catalogue rétro + connecteur API RAWG.io
         ├── ScannerService.js       # Capture photo mobile & compression Canvas
-        └── ShareService.js         # Partage de wishlist via URL sans serveur
 ```
 
 ## Déploiement gratuit sur GitHub Pages
@@ -125,7 +124,7 @@ Un élément n'a qu'un format à la fois (si tu possèdes le même jeu en loose 
 | Détection de secrets | Gitleaks | `ci.yml` |
 | Analyse statique | CodeQL `security-extended` | `.github/workflows/codeql.yml` |
 | Chaîne d'approvisionnement | Actions épinglées par SHA, scripts CDN avec SRI + versions figées | workflows, `ScannerService.js`, `PdfService.js` |
-| Durcissement du site | CSP stricte (`<meta>`), entrées validées et bornées, Row Level Security | `index.html`, `AuthService.js`, `ShareService.js`, SQL ci-dessus |
+| Durcissement du site | CSP stricte (`<meta>`), entrées validées et bornées, Row Level Security | `index.html`, `passwordPolicy.js`, SQL ci-dessus |
 
 Modèle de menaces et limites : voir `SECURITY.md`.
 
@@ -133,12 +132,12 @@ Modèle de menaces et limites : voir `SECURITY.md`.
 **Clé RAWG historique** : l'ancienne clé (`56509a2b…`) est dans l'historique git public. Révoque-la sur rawg.io si elle est à toi, ou ignore-la si elle ne l'est pas : elle n'est plus utilisée.
 
 ## Si la page reste vide
-- Le badge **v10 ✓** à côté du logo confirme que le JavaScript a démarré. Sinon : Ctrl+Maj+R (rechargement forcé) ou navigation privée — GitHub Pages garde les fichiers en cache ~10 min. Une bannière rouge affiche l'erreur exacte.
-- Après chaque mise à jour, augmente le numéro `?v=10` (index.html et imports) pour forcer le rechargement.
+- Le badge **v11 ✓** à côté du logo confirme que le JavaScript a démarré. Sinon : Ctrl+Maj+R (rechargement forcé) ou navigation privée — GitHub Pages garde les fichiers en cache ~10 min. Une bannière rouge affiche l'erreur exacte.
+- Après chaque mise à jour, augmente le numéro `?v=11` (index.html et imports) pour forcer le rechargement.
 
 ## Stockage local bloqué
 Si ton navigateur bloque le stockage du site (navigation privée, « bloquer les cookies et données de sites »), l'app démarre quand même en **mémoire** avec un bandeau d'avertissement : les données ne sont pas conservées. Autorise le stockage pour le site, ou utilise un compte en ligne (Supabase).
 
 ## Limites
-- Partage entre amis : par **lien** (liste des manquants encodée dans l'URL), pas de liste d'amis dans l'app.
-- Hors configuration Firebase, les données restent dans le navigateur de l'appareil.
+- Le partage entre amis se fait uniquement dans l'application (onglet Amis), pas par lien. Le seul export est le PDF des manquants.
+- Hors compte en ligne, les données restent dans le navigateur de l'appareil.

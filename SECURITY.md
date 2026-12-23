@@ -6,7 +6,7 @@ Utilise **Security > Report a vulnerability** (signalement privé GitHub) sur ce
 ## Modèle de menaces (résumé)
 | Risque | Mesure |
 |---|---|
-| XSS via noms de jeux, imports, liens de partage | Échappement systématique à l'affichage, validation et bornes sur le lien `#wishlist=`, liste blanche d'origines pour les images, CSP sans `unsafe-eval` ni script inline |
+| XSS via noms de jeux, imports, messages d'amis | Échappement systématique à l'affichage, liste blanche d'origines pour les images, CSP sans `unsafe-eval` ni script inline |
 | Compromission d'un script CDN | Versions épinglées + SRI (sha384) sur Tesseract, SheetJS, jsPDF ; supabase-js épinglé |
 | Fuite de secrets | Aucune clé dans le code ; seule la clé publique « anon » Supabase est attendue ; Gitleaks en CI + secret scanning GitHub |
 | Accès aux données d'un autre utilisateur | Row Level Security Postgres sur toutes les tables, rôle `anon` sans aucun droit, droits de colonnes (impossible de réécrire `requester`/`addressee`/`items`), 50 contrôles automatisés sur un vrai Postgres |

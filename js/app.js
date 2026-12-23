@@ -1,17 +1,16 @@
 /**
  * App - Contrôleur principal (BD interne + RAWG.io direct + Multi-utilisateur)
  */
-import { StorageService } from './services/StorageService.js?v=10';
-import { AuthService } from './services/AuthService.js?v=10';
-import { CatalogService } from './services/CatalogService.js?v=10';
-import { ScannerService } from './services/ScannerService.js?v=10';
-import { createCloud } from './services/CloudService.js?v=10';
-import { PdfService } from './services/PdfService.js?v=10';
-import { checkPassword, passwordHint } from './passwordPolicy.js?v=10';
-import { FORMATS, FORMAT_KEYS, FORMAT_HELP, stripPriceLabel } from './formats.js?v=10';
-import { ShareService } from './services/ShareService.js?v=10';
-import { CollectionParserService } from './services/CollectionParserService.js?v=10';
-import { CollectionStore } from './store/CollectionStore.js?v=10';
+import { StorageService } from './services/StorageService.js?v=11';
+import { AuthService } from './services/AuthService.js?v=11';
+import { CatalogService } from './services/CatalogService.js?v=11';
+import { ScannerService } from './services/ScannerService.js?v=11';
+import { createCloud } from './services/CloudService.js?v=11';
+import { PdfService } from './services/PdfService.js?v=11';
+import { checkPassword, passwordHint } from './passwordPolicy.js?v=11';
+import { FORMATS, FORMAT_KEYS, FORMAT_HELP, stripPriceLabel } from './formats.js?v=11';
+import { CollectionParserService } from './services/CollectionParserService.js?v=11';
+import { CollectionStore } from './store/CollectionStore.js?v=11';
 
 const storage = new StorageService();
 const auth = new AuthService(storage);
@@ -87,8 +86,6 @@ function renderCard(item, mode = 'collection') {
       <button class="btn btn-owned" data-add-status="owned">+ J'ai</button>
       <button class="btn btn-missing" data-add-status="missing">+ Manquant</button>
     `;
-  } else if (mode === 'shared') {
-    actionButtons = `<span class="badge badge-brand">Manquant</span>`;
   } else {
     actionButtons = `
       <button class="btn ${item.status === 'owned' ? 'btn-owned' : 'btn-missing'}" data-action="toggle" data-id="${escapeHTML(item.itemId)}">
@@ -158,14 +155,6 @@ function render(state) {
 }
 
 function renderExplore(state, merged) {
-  const banner = document.getElementById('shared-banner');
-  if (state.sharedWishlist) {
-    banner.classList.remove('hidden');
-    document.getElementById('shared-owner').textContent = state.sharedWishlist.ownerName;
-  } else {
-    banner.classList.add('hidden');
-  }
-
   document.querySelectorAll('[data-filter-status]').forEach((c) => c.classList.toggle('active', c.dataset.filterStatus === state.filters.status));
   document.querySelectorAll('[data-filter-category]').forEach((c) => c.classList.toggle('active', c.dataset.filterCategory === state.filters.category));
   document.querySelectorAll('[data-filter-brand]').forEach((c) => c.classList.toggle('active', c.dataset.filterBrand === state.filters.brand));
@@ -183,12 +172,11 @@ function renderExplore(state, merged) {
   countEl.textContent = String(activeFilters);
   countEl.classList.toggle('hidden', activeFilters === 0);
 
-  const isShared = Boolean(state.sharedWishlist);
-  const sourceItems = isShared ? state.sharedWishlist.items : merged;
+  const sourceItems = merged;
   const q = state.filters.search.toLowerCase().trim();
 
   const filtered = sourceItems.filter((item) => {
-    if (!isShared && state.filters.status !== 'all' && item.status !== state.filters.status) return false;
+    if (state.filters.status !== 'all' && item.status !== state.filters.status) return false;
     if (state.filters.category === 'collector' && !item.isCollector) return false;
     if (state.filters.category !== 'all' && state.filters.category !== 'collector' && item.category !== state.filters.category) return false;
     if (state.filters.brand !== 'all' && item.brand !== state.filters.brand) return false;
@@ -202,7 +190,7 @@ function renderExplore(state, merged) {
   grid.innerHTML = '';
   if (filtered.length === 0) {
     const emptyCollection = sourceItems.length === 0;
-    grid.innerHTML = emptyCollection && !isShared
+    grid.innerHTML = emptyCollection
       ? `<div class="empty-state"><div class="empty-emoji">🎮</div><h3>Aucun élément pour l'instant</h3>
           <p>Commence ta collection : cherche un jeu ou une console, prends-le en photo, ou importe une liste existante.</p>
           <div class="empty-actions">
@@ -214,7 +202,7 @@ function renderExplore(state, merged) {
           <p>Aucun résultat avec ces filtres ou cette recherche. Regarde les suggestions du catalogue ci-dessous, ou réinitialise les filtres.</p>
           <div class="empty-actions"><button class="btn btn-ghost" data-empty="reset">↺ Réinitialiser les filtres</button></div></div>`;
   } else {
-    filtered.forEach((item) => grid.appendChild(renderCard(item, isShared ? 'shared' : 'collection')));
+    filtered.forEach((item) => grid.appendChild(renderCard(item, 'collection')));
   }
 
   const catalogSection = document.getElementById('catalog-section');
@@ -361,7 +349,6 @@ function bindEvents() {
     }
   });
 
-  document.getElementById('btn-exit-shared').addEventListener('click', () => store.clearSharedWishlist());
 
   document.getElementById('import-list-file').addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
@@ -400,19 +387,6 @@ function bindEvents() {
     showToast(`${parsed.length} éléments importés pour ${store.state.activeUser.name} !`);
   });
 
-  document.getElementById('btn-share-link').addEventListener('click', async () => {
-    const link = ShareService.encodeWishlist(store.getMergedCollection(), store.state.activeUser.name);
-    if (navigator.share) {
-      try { await navigator.share({ title: 'Ma liste de manquants RetroVault', url: link }); return; } catch { /* annulé → copie */ }
-    }
-    try {
-      await navigator.clipboard.writeText(link);
-      showToast('Lien des manquants copié !');
-    } catch {
-      window.prompt('Copie ce lien :', link);
-    }
-  });
-
   document.getElementById('btn-export-pdf').addEventListener('click', async () => {
     const missing = store.getMergedCollection().filter((i) => i.status === 'missing');
     if (!missing.length) return showToast('Aucun manquant à exporter.');
@@ -425,20 +399,6 @@ function bindEvents() {
     }
   });
 
-  document.getElementById('btn-export-json').addEventListener('click', () => {
-    const payload = {
-      user: store.state.activeUser.name,
-      exportedAt: new Date().toISOString(),
-      collection: store.getMergedCollection()
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `retrovault-${store.state.activeUser.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  });
 }
 
 
@@ -870,7 +830,7 @@ async function openDbViewer() {
 }
 
 function bindDbViewer() {
-  document.getElementById('btn-open-db').addEventListener('click', openDbViewer);
+  document.getElementById('btn-open-db').addEventListener('click', () => { closeUserModal(); openDbViewer(); });
   document.getElementById('btn-close-db').addEventListener('click', () => document.getElementById('db-modal').classList.remove('open'));
 }
 
@@ -897,8 +857,8 @@ async function initCloudInBackground() {
     bindCloudEvents();
     bindDbViewer();
     bindFriends();
-    await store.init(ShareService.parseSharedWishlistFromHash());
-    document.getElementById('app-version').textContent = 'v10 ✓';
+    await store.init();
+    document.getElementById('app-version').textContent = 'v11 ✓';
     window.__rvBooted = true;
     if (storage.fallbackReason) showStorageWarning(storage.fallbackReason);
     initCloudInBackground(); // en arrière-plan : n'empêche jamais l'affichage

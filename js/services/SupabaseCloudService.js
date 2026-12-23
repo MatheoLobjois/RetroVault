@@ -6,8 +6,8 @@
  * Conçu pour beaucoup d'utilisateurs simultanés : la synchro ne télécharge jamais toute la collection à chaque tour.
  * Un tour = 1 appel RPC minuscule (empreinte). Si l'empreinte change, on ne relit que les lignes modifiées.
  */
-import { SUPABASE_CONFIG } from '../config.js?v=10';
-import { SYMBOLS, MAX_LENGTH } from '../passwordPolicy.js?v=10';
+import { SUPABASE_CONFIG } from '../config.js?v=11';
+import { SYMBOLS, MAX_LENGTH } from '../passwordPolicy.js?v=11';
 
 const SB_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/+esm';
 const POLL_MS = 20000;
@@ -40,9 +40,18 @@ function frMessage(e) {
 }
 const frErr = (e) => new Error(frMessage(e));
 
+/** Garde uniquement https://xxxx.supabase.co : un « /rest/v1/ » ou un « / » final collé par erreur est retiré. */
+export function normalizeSupabaseUrl(url) {
+  try { return new URL(String(url || '').trim()).origin; } catch { return ''; }
+}
+
 export class SupabaseCloudService {
   constructor() {
-    this.enabled = Boolean(SUPABASE_CONFIG.url && SUPABASE_CONFIG.anonKey);
+    this.baseUrl = normalizeSupabaseUrl(SUPABASE_CONFIG.url);
+    if (SUPABASE_CONFIG.url && this.baseUrl && this.baseUrl !== String(SUPABASE_CONFIG.url).trim()) {
+      console.warn(`SUPABASE_CONFIG.url corrigée : ${this.baseUrl} (garde seulement l'adresse du projet, sans /rest/v1/)`);
+    }
+    this.enabled = Boolean(this.baseUrl && SUPABASE_CONFIG.anonKey);
     this.supportsSocial = true;
     this.user = null;
     this.pending = 0;  // écritures en cours
@@ -55,7 +64,7 @@ export class SupabaseCloudService {
   async init() {
     if (!this.enabled) return;
     const { createClient } = await import(SB_URL);
-    this.sb = createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey);
+    this.sb = createClient(this.baseUrl, SUPABASE_CONFIG.anonKey);
     const { data } = await this.sb.auth.getSession();
     this.user = SupabaseCloudService.#map(data.session?.user);
   }
@@ -187,7 +196,7 @@ export class SupabaseCloudService {
   friendships() { return this.#rpc('my_friendships'); }
 
   async sendFriendRequest(username) {
-    const clean = String(username || '').trim().toLowerCase();
+    const clean = String(username || '').trim().replace(/^@+/, '').replace(/\s+/g, '').toLowerCase(); // « @Bob » = « bob »
     if (!/^[a-z0-9_]{3,20}$/.test(clean)) throw new Error('Pseudo invalide (3 à 20 caractères : lettres, chiffres, _).');
     const id = await this.#rpc('find_user', { p_username: clean });
     if (!id) throw new Error('Aucun utilisateur avec ce pseudo.');

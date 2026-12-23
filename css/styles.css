@@ -111,13 +111,6 @@ code { background: var(--bg-secondary); padding: 1px 6px; border-radius: 6px; fo
 .stat-card.missing strong { color: var(--warning); }
 .stat-card.complete strong { color: #93c5fd; }
 
-/* ---------- Bandeau « liste partagée » ---------- */
-.shared-banner {
-  background: linear-gradient(135deg, rgba(124, 108, 255, 0.22), rgba(255, 95, 162, 0.16));
-  border: 1px solid var(--accent); border-radius: var(--radius-lg);
-  padding: 14px 18px; margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-}
-
 /* ---------- Recherche et filtres ---------- */
 .controls-bar { display: flex; flex-direction: column; gap: 12px; margin-bottom: 20px; }
 .search-box { position: relative; }

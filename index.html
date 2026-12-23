@@ -49,14 +49,6 @@
         </div>
       </section>
 
-      <div id="shared-banner" class="shared-banner hidden">
-        <div>
-          <strong>Liste de manquants partagée par <span id="shared-owner"></span></strong>
-          <div class="muted">Consultation en lecture seule</div>
-        </div>
-        <button id="btn-exit-shared" class="btn btn-ghost">Revenir à ma collection</button>
-      </div>
-
       <div class="controls-bar">
         <div class="search-box">
           <span class="search-icon" aria-hidden="true">🔍</span>
@@ -126,7 +118,7 @@
           <h3>Ajouter un ami</h3>
           <p>Ton pseudo d'ami : <strong id="my-username"></strong> — donne-le à tes amis pour qu'ils t'ajoutent.</p>
           <div style="display:flex;gap:8px;">
-            <input id="friend-username" class="input-field" style="flex:1;" maxlength="20" autocomplete="off" placeholder="Pseudo de ton ami" />
+            <input id="friend-username" class="input-field" style="flex:1;" maxlength="24" autocomplete="off" placeholder="Pseudo de ton ami" />
             <button id="btn-add-friend" class="btn btn-primary">Ajouter</button>
           </div>
         </div>
@@ -152,14 +144,9 @@
       </div>
 
       <div class="panel-card">
-        <h3>Partage des manquants & Sauvegarde JSON</h3>
-        <p>Partage ta liste de manquants via un lien ou exporte la collection de l'utilisateur connecté.</p>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;">
-          <button id="btn-share-link" class="btn btn-primary">🔗 Copier le lien des manquants</button>
-          <button id="btn-open-db" class="btn btn-ghost">🗄️ Voir la base de données</button>
-          <button id="btn-export-pdf" class="btn btn-primary">📄 PDF des manquants</button>
-          <button id="btn-export-json" class="btn btn-ghost">⬇ Exporter JSON</button>
-        </div>
+        <h3>📄 Liste de mes manquants</h3>
+        <p>Génère un PDF de tes manquants (nom du jeu, console, format recherché) à emporter en brocante ou à imprimer. Pour les partager avec tes amis, utilise l'onglet <strong>Amis</strong>.</p>
+        <button id="btn-export-pdf" class="btn btn-primary">📄 PDF des manquants</button>
       </div>
     </section>
   </main>
@@ -191,6 +178,8 @@
         </form>
         <button id="btn-cloud-logout" class="btn btn-danger hidden">Se déconnecter du cloud</button>
       </div>
+
+      <button id="btn-open-db" class="btn btn-ghost btn-sm">🗄️ Voir la base de données</button>
     </div>
   </div>
 
@@ -335,7 +324,7 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="js/boot-guard.js?v=10"></script>
-  <script type="module" src="js/app.js?v=10"></script>
+  <script src="js/boot-guard.js?v=11"></script>
+  <script type="module" src="js/app.js?v=11"></script>
 </body>
 </html>

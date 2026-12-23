@@ -7,8 +7,7 @@ import * as jspdf from 'jspdf';
 import { CatalogService } from '../js/services/CatalogService.js';
 import { CollectionParserService as P } from '../js/services/CollectionParserService.js';
 import { checkPassword, passwordHint, SYMBOLS } from '../js/passwordPolicy.js';
-import { SupabaseCloudService } from '../js/services/SupabaseCloudService.js';
-import { ShareService } from '../js/services/ShareService.js';
+import { SupabaseCloudService, normalizeSupabaseUrl } from '../js/services/SupabaseCloudService.js';
 import { PdfService } from '../js/services/PdfService.js';
 import { StorageService } from '../js/services/StorageService.js';
 import { ScannerService } from '../js/services/ScannerService.js';
@@ -138,21 +137,6 @@ test('Supabase : les erreurs de mot de passe du serveur sont traduites précisé
   assert.equal(await failWith('Quelque chose d\'inattendu'), 'Quelque chose d\'inattendu', 'erreur inconnue : texte d\'origine conservé');
 });
 
-/* ---------- Lien de partage ---------- */
-test('partage : lien hostile nettoyé et borné', () => {
-  const payload = { o: 'x'.repeat(500), items: [{ t: 'Jeu', c: 'pirate', b: '<script>', f: '<img>' }, { t: 'Jeu2', f: 'complete' }, { t: '' }, null, ...Array.from({ length: 800 }, (_, i) => ({ t: `J${i}` }))] };
-  globalThis.window = { location: { hash: '#wishlist=' + btoa(unescape(encodeURIComponent(JSON.stringify(payload)))), origin: 'https://x', pathname: '/' } };
-  const r = ShareService.parseSharedWishlistFromHash();
-  assert.equal(r.ownerName.length, 40);
-  assert.equal(r.items.length, 500);
-  assert.equal(r.items[0].category, 'game');
-  assert.equal(r.items[0].brand, 'Autre');
-  assert.equal(r.items[0].format, '', 'format inconnu rejeté');
-  assert.equal(r.items[1].format, 'complete');
-  globalThis.window = { location: { hash: '#wishlist=%%%pas-du-base64', origin: '', pathname: '' } };
-  assert.equal(ShareService.parseSharedWishlistFromHash(), null);
-});
-
 /* ---------- PDF ---------- */
 test('PDF : manquants groupés par console, accents conservés', async () => {
   globalThis.window = { jspdf };
@@ -233,4 +217,12 @@ test('photo : requêtes de recherche sans les lignes génériques', () => {
   assert.equal(q[0], 'POKEMON VERSION ROUGE');
   assert.ok(!q.some((x) => /^(nintendo|game boy)$/i.test(x)));
   assert.deepEqual(ScannerService.textToQueries('12\n..\nxx'), []);
+});
+
+test('Supabase : l\'URL du projet est nettoyée (/rest/v1/ ou / collé par erreur)', () => {
+  assert.equal(normalizeSupabaseUrl('https://czux.supabase.co/rest/v1/'), 'https://czux.supabase.co');
+  assert.equal(normalizeSupabaseUrl('  https://czux.supabase.co/  '), 'https://czux.supabase.co');
+  assert.equal(normalizeSupabaseUrl('https://czux.supabase.co'), 'https://czux.supabase.co');
+  assert.equal(normalizeSupabaseUrl('pas une url'), '');
+  assert.equal(normalizeSupabaseUrl(''), '');
 });
