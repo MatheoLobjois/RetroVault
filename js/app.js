@@ -1,17 +1,17 @@
 /**
  * App - Contrôleur principal (BD interne + RAWG.io direct + Multi-utilisateur)
  */
-import { StorageService } from './services/StorageService.js?v=9';
-import { AuthService } from './services/AuthService.js?v=9';
-import { CatalogService } from './services/CatalogService.js?v=9';
-import { ScannerService } from './services/ScannerService.js?v=9';
-import { createCloud } from './services/CloudService.js?v=9';
-import { PdfService } from './services/PdfService.js?v=9';
-import { checkPassword, passwordHint } from './passwordPolicy.js?v=9';
-import { FORMATS, FORMAT_KEYS, FORMAT_HELP, stripPriceLabel } from './formats.js?v=9';
-import { ShareService } from './services/ShareService.js?v=9';
-import { CollectionParserService } from './services/CollectionParserService.js?v=9';
-import { CollectionStore } from './store/CollectionStore.js?v=9';
+import { StorageService } from './services/StorageService.js?v=10';
+import { AuthService } from './services/AuthService.js?v=10';
+import { CatalogService } from './services/CatalogService.js?v=10';
+import { ScannerService } from './services/ScannerService.js?v=10';
+import { createCloud } from './services/CloudService.js?v=10';
+import { PdfService } from './services/PdfService.js?v=10';
+import { checkPassword, passwordHint } from './passwordPolicy.js?v=10';
+import { FORMATS, FORMAT_KEYS, FORMAT_HELP, stripPriceLabel } from './formats.js?v=10';
+import { ShareService } from './services/ShareService.js?v=10';
+import { CollectionParserService } from './services/CollectionParserService.js?v=10';
+import { CollectionStore } from './store/CollectionStore.js?v=10';
 
 const storage = new StorageService();
 const auth = new AuthService(storage);
@@ -20,6 +20,9 @@ const cloud = createCloud();
 
 let store = null;
 let currentCapturedImage = '';
+let scanToken = 0;
+let scanCandidates = [];
+let scanSelected = -1;
 
 function escapeHTML(str = '') {
   return String(str)
@@ -44,6 +47,7 @@ const safeImage = (u) => (typeof u === 'string' && SAFE_IMAGE.test(u) ? u : '');
 function renderCard(item, mode = 'collection') {
   const card = document.createElement('article');
   card.className = 'item-card';
+  card.dataset.brand = item.brand || 'Autre';
 
   const typeBadge = item.isCollector
     ? '<span class="badge badge-collector">Collector</span>'
@@ -133,8 +137,14 @@ function render(state) {
   document.getElementById('active-user-name').textContent = state.activeUser.cloud ? state.activeUser.name : 'Invité';
 
   const merged = store.getMergedCollection();
-  document.getElementById('stat-owned').textContent = merged.filter((i) => i.status === 'owned').length;
-  document.getElementById('stat-missing').textContent = merged.filter((i) => i.status === 'missing').length;
+  const owned = merged.filter((i) => i.status === 'owned').length;
+  const missing = merged.filter((i) => i.status === 'missing').length;
+  const percent = owned + missing ? Math.round((owned / (owned + missing)) * 100) : 0;
+  document.getElementById('stat-owned').textContent = owned;
+  document.getElementById('stat-missing').textContent = missing;
+  document.getElementById('stat-complete').textContent = merged.filter((i) => i.status === 'owned' && i.format === 'complete').length;
+  document.getElementById('dash-percent').textContent = percent;
+  document.getElementById('progress-bar').style.width = `${percent}%`;
 
   document.querySelectorAll('.nav-item').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tab === state.activeTab);
@@ -168,6 +178,11 @@ function renderExplore(state, merged) {
     }
   });
 
+  const activeFilters = ['status', 'category', 'brand', 'format'].filter((k) => state.filters[k] !== 'all').length;
+  const countEl = document.getElementById('filters-count');
+  countEl.textContent = String(activeFilters);
+  countEl.classList.toggle('hidden', activeFilters === 0);
+
   const isShared = Boolean(state.sharedWishlist);
   const sourceItems = isShared ? state.sharedWishlist.items : merged;
   const q = state.filters.search.toLowerCase().trim();
@@ -186,7 +201,18 @@ function renderExplore(state, merged) {
   const grid = document.getElementById('items-grid');
   grid.innerHTML = '';
   if (filtered.length === 0) {
-    grid.innerHTML = `<p style="color:var(--text-secondary);grid-column:1/-1;padding:20px;text-align:center;">Aucun élément dans ta collection actuelle pour ce filtre. Consulte les suggestions ci-dessous ou ajoute un élément.</p>`;
+    const emptyCollection = sourceItems.length === 0;
+    grid.innerHTML = emptyCollection && !isShared
+      ? `<div class="empty-state"><div class="empty-emoji">🎮</div><h3>Aucun élément pour l'instant</h3>
+          <p>Commence ta collection : cherche un jeu ou une console, prends-le en photo, ou importe une liste existante.</p>
+          <div class="empty-actions">
+            <button class="btn btn-primary" data-empty="search">🔍 Rechercher un jeu</button>
+            <button class="btn btn-ghost" data-empty="photo">📸 Prendre une photo</button>
+            <button class="btn btn-ghost" data-empty="import">📥 Importer ma liste</button>
+          </div></div>`
+      : `<div class="empty-state"><div class="empty-emoji">🔎</div><h3>Aucun élément ne correspond</h3>
+          <p>Aucun résultat avec ces filtres ou cette recherche. Regarde les suggestions du catalogue ci-dessous, ou réinitialise les filtres.</p>
+          <div class="empty-actions"><button class="btn btn-ghost" data-empty="reset">↺ Réinitialiser les filtres</button></div></div>`;
   } else {
     filtered.forEach((item) => grid.appendChild(renderCard(item, isShared ? 'shared' : 'collection')));
   }
@@ -195,6 +221,7 @@ function renderExplore(state, merged) {
   const catalogGrid = document.getElementById('catalog-grid');
   if (q.length >= 2 && (state.loadingSearch || state.searchSuggestions.length > 0)) {
     catalogSection.classList.remove('hidden');
+    document.getElementById('catalog-title').textContent = state.loadingSearch ? 'Recherche dans le catalogue…' : `Dans le catalogue (${state.searchSuggestions.length})`;
     catalogGrid.innerHTML = state.loadingSearch && state.searchSuggestions.length === 0
       ? '<p style="color:var(--text-secondary)">Recherche en cours...</p>'
       : '';
@@ -214,13 +241,20 @@ function closeUserModal() {
 }
 
 function openScanModal() {
+  scanToken += 1;
   currentCapturedImage = '';
+  scanCandidates = [];
+  scanSelected = -1;
   document.getElementById('scan-form').reset();
-  document.getElementById('photo-preview').innerHTML = '<span style="color:var(--text-muted);font-size:0.88rem;">Aperçu de la photo</span>';
+  document.getElementById('scan-search').value = '';
+  document.getElementById('photo-preview').innerHTML = '<span class="muted">Aucune photo pour l\'instant</span>';
+  setScanStatus('');
+  renderCandidates();
   document.getElementById('scan-modal').classList.add('open');
 }
 
 function closeScanModal() {
+  scanToken += 1; // abandonne toute analyse en cours
   document.getElementById('scan-modal').classList.remove('open');
 }
 
@@ -230,41 +264,27 @@ function bindEvents() {
   });
 
   document.getElementById('btn-open-users').addEventListener('click', openUserModal);
+  document.getElementById('btn-header-login').addEventListener('click', openUserModal);
   document.getElementById('btn-close-users').addEventListener('click', closeUserModal);
 
   document.getElementById('btn-open-scan').addEventListener('click', openScanModal);
   document.getElementById('btn-close-scan').addEventListener('click', closeScanModal);
 
-  document.getElementById('camera-input').addEventListener('change', async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      currentCapturedImage = await ScannerService.compressImage(file);
-      document.getElementById('photo-preview').innerHTML = `<img src="${currentCapturedImage}" alt="Capture">`;
-      const guess = ScannerService.guessMetadata(file.name);
-      if (guess.suggestedTitle && !document.getElementById('item-title').value) {
-        document.getElementById('item-title').value = guess.suggestedTitle;
-      }
-      document.getElementById('item-brand').value = guess.brand;
-      document.getElementById('item-category').value = guess.category;
-      document.getElementById('item-collector').checked = guess.isCollector;
-      showToast('Photo compressée !');
-      identifyFromPhoto(file);
-    } catch {
-      showToast('Lecture photo impossible.');
-    }
-  });
+  for (const id of ['camera-input', 'gallery-input']) {
+    document.getElementById(id).addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      onPhotoChosen(file);
+    });
+  }
 
-  document.getElementById('btn-autofill').addEventListener('click', async () => {
-    const title = document.getElementById('item-title').value.trim();
-    if (title.length < 2) return showToast('Saisis d\'abord un nom.');
-    showToast('Recherche en cours…');
-    const results = await catalogService.searchExternal(title);
-    const hit = results[0];
-    if (!hit) return showToast('Aucun résultat, complète à la main.');
-    fillFromHit(hit);
-    showToast(`Infos chargées : ${hit.title}${hit.year ? ' (' + hit.year + ')' : ''}`);
+  document.getElementById('scan-candidates').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-cand]');
+    if (btn) selectCandidate(Number(btn.dataset.cand));
   });
+  const runSearch = () => searchByName(document.getElementById('scan-search').value);
+  document.getElementById('btn-scan-search').addEventListener('click', runSearch);
+  document.getElementById('scan-search').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); runSearch(); } });
 
   document.getElementById('scan-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -311,6 +331,15 @@ function bindEvents() {
   });
   document.querySelectorAll('[data-filter-format]').forEach((c) => {
     c.addEventListener('click', () => store.setFilter('format', c.dataset.filterFormat));
+  });
+  document.getElementById('btn-reset-filters').addEventListener('click', () => store.resetFilters());
+  document.getElementById('items-grid').addEventListener('click', (e) => {
+    const cta = e.target.closest('[data-empty]');
+    if (!cta) return;
+    if (cta.dataset.empty === 'search') document.getElementById('search-input').focus();
+    else if (cta.dataset.empty === 'photo') openScanModal();
+    else if (cta.dataset.empty === 'import') store.setTab('backup');
+    else if (cta.dataset.empty === 'reset') store.resetFilters();
   });
   document.getElementById('items-grid').addEventListener('change', async (e) => {
     const sel = e.target.closest('select[data-action="format"]');
@@ -417,27 +446,124 @@ function bindEvents() {
 function fillFromHit(hit) {
   document.getElementById('item-title').value = hit.title;
   document.getElementById('item-category').value = hit.category;
-  document.getElementById('item-brand').value = hit.brand;
+  const brand = document.getElementById('item-brand');
+  brand.value = [...brand.options].some((o) => o.value === hit.brand) ? hit.brand : 'Autre';
   document.getElementById('item-platform').value = hit.platform || '';
   document.getElementById('item-year').value = hit.year || '';
-  document.getElementById('item-collector').checked = hit.isCollector;
+  document.getElementById('item-collector').checked = Boolean(hit.isCollector);
 }
 
-async function identifyFromPhoto(file) {
+function setScanStatus(msg, progress = null) {
+  document.getElementById('scan-status').classList.toggle('hidden', !msg);
+  document.getElementById('scan-status-text').textContent = msg || '';
+  document.getElementById('scan-progress').classList.toggle('hidden', progress === null);
+  document.getElementById('scan-progress-bar').style.width = `${Math.round((progress || 0) * 100)}%`;
+}
+
+function renderCandidates() {
+  const box = document.getElementById('scan-candidates');
+  box.classList.toggle('hidden', scanCandidates.length === 0);
+  box.innerHTML = scanCandidates.map(({ item, score }, i) => {
+    const behind = i > 0 && score < scanCandidates[0].score - 0.15; // nettement moins bon que le premier
+    const [label, cls] = behind ? ['Moins probable', 'low'] : score >= 0.85 ? ['Très probable', 'ok'] : score >= 0.6 ? ['Probable', 'mid'] : ['À vérifier', 'low'];
+    const img = safeImage(item.image);
+    return `<button type="button" class="cand${i === scanSelected ? ' selected' : ''}" data-cand="${i}">
+      <span class="cand-thumb">${img ? `<img src="${escapeHTML(img)}" alt="" loading="lazy">` : (item.category === 'console' ? '🕹️' : '👾')}</span>
+      <span class="cand-info"><strong>${escapeHTML(item.title)}</strong><small>${escapeHTML(item.platform || '')}${item.year ? ` · ${escapeHTML(item.year)}` : ''}</small></span>
+      <span class="cand-conf ${cls}">${label}</span></button>`;
+  }).join('');
+}
+
+function selectCandidate(i) {
+  const c = scanCandidates[i];
+  if (!c) return;
+  scanSelected = i;
+  fillFromHit(c.item);
+  renderCandidates();
+}
+
+/** Cherche dans le catalogue local puis en ligne, classe selon `text`. Renvoie [{ item, score }]. */
+async function findCandidates(text, queries, token) {
+  const pool = [...store.state.catalog];
+  let ranked = ScannerService.rankCandidates(text, pool, { min: 0.5 });
+  for (const q of queries) {
+    if (token !== scanToken || ranked[0]?.score >= 0.9) break;
+    setScanStatus(`Recherche : « ${q} »…`);
+    pool.push(...await catalogService.searchExternal(q));
+    ranked = ScannerService.rankCandidates(text, pool, { min: 0.3 });
+  }
+  return token === scanToken ? ranked : [];
+}
+
+function showCandidates(ranked, token) {
+  if (token !== scanToken) return;
+  scanCandidates = ranked.slice(0, 5);
+  scanSelected = -1;
+  if (!scanCandidates.length) {
+    setScanStatus('Rien trouvé automatiquement. Cherche par nom ci-dessous, ou remplis la fiche à la main.');
+  } else if (scanCandidates[0].score >= 0.6) {
+    selectCandidate(0);
+    setScanStatus(`Reconnu : ${scanCandidates[0].item.title}. Vérifie la fiche, corrige si besoin, puis ajoute.`);
+  } else {
+    setScanStatus('Je ne suis pas sûr : choisis le bon résultat ci-dessous, ou corrige la fiche.');
+  }
+  renderCandidates();
+}
+
+async function searchByName(query) {
+  const q = String(query || '').trim();
+  if (q.length < 2) return showToast('Saisis au moins 2 lettres.');
+  const token = ++scanToken;
+  scanCandidates = []; scanSelected = -1; renderCandidates();
+  setScanStatus(`Recherche : « ${q} »…`, null);
   try {
-    showToast('Lecture du texte sur la photo… (1re fois : ~10 Mo à télécharger)');
-    const text = await ScannerService.readText(file);
-    for (const q of ScannerService.textToQueries(text)) {
-      const hits = await catalogService.searchExternal(q);
-      if (hits.length) {
-        fillFromHit(hits[0]);
-        return showToast(`Reconnu : ${hits[0].title}${hits[0].year ? ' (' + hits[0].year + ')' : ''} — vérifie avant d'ajouter`);
-      }
-    }
-    showToast('Texte non reconnu : saisis le nom puis clique 🔎 Auto.');
+    showCandidates(await findCandidates(q, [q], token), token);
   } catch (err) {
     console.warn(err);
-    showToast('Lecture automatique indisponible : saisis le nom puis 🔎 Auto.');
+    if (token === scanToken) setScanStatus('Recherche impossible (hors ligne ?). Remplis la fiche à la main.');
+  }
+}
+
+/** Photo choisie : aperçu, lecture du texte, recherche, présélection du meilleur résultat. */
+async function onPhotoChosen(file) {
+  if (!file) return;
+  const token = ++scanToken;
+  scanCandidates = []; scanSelected = -1; renderCandidates();
+  try {
+    currentCapturedImage = await ScannerService.compressImage(file);
+    document.getElementById('photo-preview').innerHTML = `<img src="${currentCapturedImage}" alt="Photo prise">`;
+  } catch {
+    return setScanStatus('Impossible de lire cette image. Essaie une autre photo.');
+  }
+  const guess = ScannerService.guessMetadata(file.name);
+  if (guess.suggestedTitle && !document.getElementById('item-title').value) document.getElementById('item-title').value = guess.suggestedTitle;
+
+  let best = 0;
+  const onProgress = (m) => {
+    const step = m.status === 'recognizing text' ? 0.5 + 0.5 * m.progress : 0.5 * (m.progress || 0);
+    best = Math.max(best, step);
+    setScanStatus(m.status === 'recognizing text' ? 'Lecture du texte sur la photo…' : 'Préparation du lecteur (1re fois : ~10 Mo)…', best);
+  };
+  setScanStatus('Analyse de la photo…', 0);
+  let text = '';
+  try {
+    text = await ScannerService.readText(file, onProgress);
+  } catch (err) {
+    console.warn(err);
+    if (token === scanToken) setScanStatus('Lecture automatique indisponible (hors ligne ?). Cherche le nom ci-dessous.');
+    return;
+  }
+  if (token !== scanToken) return;
+  const queries = ScannerService.textToQueries(text);
+  if (!queries.length) {
+    setScanStatus('Aucun texte lisible sur la photo. Rapproche-toi, évite les reflets, ou cherche par nom ci-dessous.');
+    return document.getElementById('scan-search').focus();
+  }
+  try {
+    showCandidates(await findCandidates(text, queries, token), token);
+  } catch (err) {
+    console.warn(err);
+    if (token === scanToken) setScanStatus('Recherche impossible (hors ligne ?). Remplis la fiche à la main.');
   }
 }
 
@@ -455,6 +581,7 @@ const CLOUD_ERRORS = {
 const cloudMsg = (e) => CLOUD_ERRORS[e.code] || e.message;
 const localIdOf = (fbUser) => `cloud-${fbUser.uid}`;
 let stopWatch = null;
+let cloudReady = false; // vrai une fois l'état de connexion connu (évite le clignotement du bouton)
 let syncChain = Promise.resolve();
 
 async function cloudLocalUser(fbUser) {
@@ -514,6 +641,7 @@ async function enterCloudSession(fbUser, migrateFromUserId = null) {
 
 function updateCloudUI() {
   const logged = Boolean(cloud.user);
+  document.getElementById('btn-header-login').classList.toggle('hidden', !(cloudReady && cloud.enabled && !logged));
   document.getElementById('cloud-banner').classList.toggle('hidden', !cloud.enabled || logged);
   document.getElementById('guest-note').textContent = logged ? '' : 'Tu utilises RetroVault en invité : tes données restent sur cet appareil et peuvent être perdues. Crée un compte pour les sauvegarder en ligne et retrouver tes amis.';
   friendsLoadedAt = 0;
@@ -665,7 +793,6 @@ async function loadFriends() {
 function bindFriends() {
   const reload = () => { friendsLoadedAt = 0; return loadFriends(); };
   document.getElementById('btn-friends-login').addEventListener('click', () => openUserModal());
-  document.getElementById('btn-banner-login').addEventListener('click', () => openUserModal());
   document.getElementById('btn-refresh-friends').addEventListener('click', reload);
   document.getElementById('btn-add-friend').addEventListener('click', async () => {
     const input = document.getElementById('friend-username');
@@ -757,6 +884,7 @@ async function initCloudInBackground() {
   } catch (e) {
     console.warn('Cloud indisponible', e);
   }
+  cloudReady = true;
   updateCloudUI();
 }
 
@@ -770,7 +898,7 @@ async function initCloudInBackground() {
     bindDbViewer();
     bindFriends();
     await store.init(ShareService.parseSharedWishlistFromHash());
-    document.getElementById('app-version').textContent = 'v9 ✓';
+    document.getElementById('app-version').textContent = 'v10 ✓';
     window.__rvBooted = true;
     if (storage.fallbackReason) showStorageWarning(storage.fallbackReason);
     initCloudInBackground(); // en arrière-plan : n'empêche jamais l'affichage

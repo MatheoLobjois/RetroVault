@@ -1,4 +1,4 @@
-import { FORMAT_KEYS } from '../formats.js?v=9';
+import { FORMAT_KEYS } from '../formats.js?v=10';
 
 /**
  * CollectionStore - Relie la base interne `catalog_db` (seed + cache RAWG.io)
@@ -84,6 +84,11 @@ export class CollectionStore {
 
   setFilter(key, value) {
     this.state.filters = { ...this.state.filters, [key]: value };
+    this.#notify();
+  }
+
+  resetFilters() {
+    this.state.filters = { ...this.state.filters, status: 'all', category: 'all', brand: 'all', format: 'all' };
     this.#notify();
   }
 

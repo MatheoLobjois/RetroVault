@@ -3,8 +3,8 @@
  * users/{uid}/entries/{itemId} = { entry, catalogItem }
  * Désactivé automatiquement si js/config.js est vide.
  */
-import { FIREBASE_CONFIG, SUPABASE_CONFIG } from '../config.js?v=9';
-import { SupabaseCloudService } from './SupabaseCloudService.js?v=9';
+import { FIREBASE_CONFIG, SUPABASE_CONFIG } from '../config.js?v=10';
+import { SupabaseCloudService } from './SupabaseCloudService.js?v=10';
 
 const V = '10.12.2';
 const CDN = `https://www.gstatic.com/firebasejs/${V}`;

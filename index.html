@@ -4,83 +4,113 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0b0e14" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://www.gstatic.com 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://commons.wikimedia.org https://upload.wikimedia.org https://media.rawg.io; connect-src 'self' https://www.wikidata.org https://*.supabase.co wss://*.supabase.co https://*.googleapis.com wss://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebaseapp.com https://cdn.jsdelivr.net https://tessdata.projectnaptha.com; frame-src https://*.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://www.gstatic.com 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://commons.wikimedia.org https://upload.wikimedia.org https://media.rawg.io; connect-src 'self' https://www.wikidata.org https://*.supabase.co wss://*.supabase.co https://*.googleapis.com wss://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebaseapp.com https://cdn.jsdelivr.net; frame-src https://*.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <meta name="referrer" content="no-referrer" />
   <title>RetroVault — Collection Jeux, Consoles & Collectors</title>
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
   <noscript><p style="padding:16px;background:#7f1d1d;color:#fff">RetroVault nécessite JavaScript.</p></noscript>
-  <div id="cloud-banner" class="hidden" style="padding:8px 16px;background:#1e3a8a;color:#fff;font-size:0.88rem;text-align:center;">☁️ Connecte-toi pour sauvegarder ta collection en ligne et retrouver tes amis. <button id="btn-banner-login" class="btn btn-primary" style="margin-left:8px;padding:4px 10px;">Se connecter</button></div>
-  <div id="storage-warning" class="hidden" style="padding:10px 16px;background:#78350f;color:#fff;font-size:0.88rem;text-align:center;"></div>
+  <div id="cloud-banner" class="notice notice-info hidden">☁️ Connecte-toi pour sauvegarder ta collection en ligne et retrouver tes amis.</div>
+  <div id="storage-warning" class="notice notice-warn hidden"></div>
+
   <header class="app-header">
     <div class="header-inner">
-      <div class="brand-group">
-        <div class="brand">
-          <div class="brand-badge">🎮</div>
-          <span>RetroVault</span>
-          <small id="app-version" style="font-size:0.7rem;color:var(--text-muted);font-weight:600;">chargement…</small>
+      <div class="brand">
+        <div class="brand-badge">🎮</div>
+        <div class="brand-text">
+          <span class="brand-name">RetroVault</span>
+          <small id="app-version" class="brand-sub">chargement…</small>
         </div>
-        <button id="btn-open-users" class="user-chip" title="Comptes utilisateurs & connexion">
-          <span>👤 <strong id="active-user-name">Joueur 1</strong></span>
-          <span>▾</span>
-        </button>
       </div>
-      <div class="stats-pill-group">
-        <span class="stat-pill owned">J'ai : <strong id="stat-owned">0</strong></span>
-        <span class="stat-pill missing">Manquants : <strong id="stat-missing">0</strong></span>
+      <div class="header-actions">
+        <button id="btn-header-login" class="btn btn-login hidden">🔑 Se connecter</button>
+        <button id="btn-open-users" class="user-chip" title="Mon compte">
+          <span aria-hidden="true">👤</span> <strong id="active-user-name">Invité</strong> <span class="chip-caret" aria-hidden="true">▾</span>
+        </button>
       </div>
     </div>
   </header>
 
   <main class="container">
     <section id="view-explore">
+      <section class="dashboard" aria-label="Résumé de la collection">
+        <div class="dash-hero">
+          <div class="dash-main">
+            <p class="dash-kicker">Ma collection</p>
+            <p class="dash-title"><span id="dash-percent">0</span><span class="dash-unit">%</span> <span class="dash-sub">complétée</span></p>
+            <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div id="progress-bar" class="progress-bar"></div></div>
+          </div>
+          <div class="dash-stats">
+            <div class="stat-card owned"><strong id="stat-owned">0</strong><span>J'ai</span></div>
+            <div class="stat-card missing"><strong id="stat-missing">0</strong><span>Manquants</span></div>
+            <div class="stat-card complete"><strong id="stat-complete">0</strong><span>Complets</span></div>
+          </div>
+        </div>
+      </section>
+
       <div id="shared-banner" class="shared-banner hidden">
         <div>
           <strong>Liste de manquants partagée par <span id="shared-owner"></span></strong>
-          <div style="font-size:0.84rem;color:var(--text-secondary);">Consultation en lecture seule</div>
+          <div class="muted">Consultation en lecture seule</div>
         </div>
         <button id="btn-exit-shared" class="btn btn-ghost">Revenir à ma collection</button>
       </div>
 
       <div class="controls-bar">
-        <div class="search-row">
-          <input id="search-input" class="input-field search-input" type="search" placeholder="Rechercher Zelda Skyward Sword, Pokémon, Game Boy, Collector..." />
+        <div class="search-box">
+          <span class="search-icon" aria-hidden="true">🔍</span>
+          <input id="search-input" class="input-field search-input" type="search" autocomplete="off" placeholder="Rechercher un jeu ou une console (Zelda, Pokémon, Game Boy…)" />
         </div>
 
-        <div class="filter-chips">
-          <button class="chip active" data-filter-status="all">Tout</button>
-          <button class="chip" data-filter-status="owned">✓ J'ai</button>
-          <button class="chip" data-filter-status="missing">☆ Manquants</button>
-          <span style="border-left:1px solid var(--border);margin:0 4px;"></span>
-          <button class="chip active" data-filter-category="all">Toutes catégories</button>
-          <button class="chip" data-filter-category="console">Consoles</button>
-          <button class="chip" data-filter-category="game">Jeux</button>
-          <button class="chip" data-filter-category="collector">★ Collectors</button>
-        </div>
-
-        <div class="filter-chips">
-          <button class="chip active" data-filter-brand="all">Tous constructeurs</button>
-          <button class="chip" data-filter-brand="Nintendo">Nintendo</button>
-          <button class="chip" data-filter-brand="Sega">Sega</button>
-          <button class="chip" data-filter-brand="Atari">Atari</button>
-          <button class="chip" data-filter-brand="Sony">Sony</button>
-          <button class="chip" data-filter-brand="Autre">Autre</button>
-        </div>
-
-        <div class="filter-chips" title="Loose = sans boîte · En boîte = boîte sans notice · Complet = boîte + notice">
-          <button class="chip active" data-filter-format="all">Tous formats</button>
-          <button class="chip" data-filter-format="loose" data-label="Loose">Loose</button>
-          <button class="chip" data-filter-format="boxed" data-label="En boîte">En boîte</button>
-          <button class="chip" data-filter-format="complete" data-label="Complet">Complet</button>
-          <button class="chip" data-filter-format="none" data-label="Non précisé">Non précisé</button>
-        </div>
+        <details id="filters-panel" class="filters">
+          <summary>⚙️ Filtres <span id="filters-count" class="filters-count hidden"></span></summary>
+          <div class="filter-group">
+            <span class="filter-label">Statut</span>
+            <div class="filter-chips">
+              <button class="chip active" data-filter-status="all">Tout</button>
+              <button class="chip" data-filter-status="owned">✓ J'ai</button>
+              <button class="chip" data-filter-status="missing">☆ Manquants</button>
+            </div>
+          </div>
+          <div class="filter-group">
+            <span class="filter-label">Type</span>
+            <div class="filter-chips">
+              <button class="chip active" data-filter-category="all">Tous</button>
+              <button class="chip" data-filter-category="console">Consoles</button>
+              <button class="chip" data-filter-category="game">Jeux</button>
+              <button class="chip" data-filter-category="collector">★ Collectors</button>
+            </div>
+          </div>
+          <div class="filter-group">
+            <span class="filter-label">Constructeur</span>
+            <div class="filter-chips">
+              <button class="chip active" data-filter-brand="all">Tous</button>
+              <button class="chip" data-filter-brand="Nintendo">Nintendo</button>
+              <button class="chip" data-filter-brand="Sega">Sega</button>
+              <button class="chip" data-filter-brand="Atari">Atari</button>
+              <button class="chip" data-filter-brand="Sony">Sony</button>
+              <button class="chip" data-filter-brand="Autre">Autre</button>
+            </div>
+          </div>
+          <div class="filter-group" title="Loose = sans boîte · En boîte = boîte sans notice · Complet = boîte + notice">
+            <span class="filter-label">Format</span>
+            <div class="filter-chips">
+              <button class="chip active" data-filter-format="all">Tous</button>
+              <button class="chip" data-filter-format="loose" data-label="Loose">Loose</button>
+              <button class="chip" data-filter-format="boxed" data-label="En boîte">En boîte</button>
+              <button class="chip" data-filter-format="complete" data-label="Complet">Complet</button>
+              <button class="chip" data-filter-format="none" data-label="Non précisé">Non précisé</button>
+            </div>
+          </div>
+          <button id="btn-reset-filters" class="btn btn-ghost btn-sm">↺ Réinitialiser les filtres</button>
+        </details>
       </div>
 
       <div id="items-grid" class="items-grid"></div>
 
       <div id="catalog-section" class="hidden">
-        <h3 class="section-title">Jeux & consoles trouvés (BD interne & RAWG.io)</h3>
+        <h3 class="section-title"><span id="catalog-title">Résultats du catalogue</span></h3>
         <div id="catalog-grid" class="items-grid"></div>
       </div>
     </section>
@@ -134,7 +164,7 @@
     </section>
   </main>
 
-  <!-- MODALE MULTI-UTILISATEUR / CONNEXION -->
+  <!-- MODALE COMPTE -->
   <div id="user-modal" class="modal-backdrop">
     <div class="modal-box">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
@@ -164,33 +194,50 @@
     </div>
   </div>
 
-  <!-- MODALE PHOTO / AJOUT -->
+  <!-- MODALE PHOTO : reconnaissance automatique + ajout -->
   <div id="scan-modal" class="modal-backdrop">
     <div class="modal-box">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-        <h3>Ajouter via Photo</h3>
-        <button id="btn-close-scan" class="btn btn-ghost">✕</button>
+      <div class="modal-head">
+        <h3>📸 Ajouter avec une photo</h3>
+        <button id="btn-close-scan" class="btn btn-ghost btn-sm" aria-label="Fermer">✕</button>
       </div>
+      <p class="muted modal-lead">Photographie la jaquette, la tranche ou l'étiquette : RetroVault lit le texte, trouve le jeu ou la console et remplit la fiche. Tu peux tout corriger avant d'ajouter.</p>
 
       <div id="photo-preview" class="preview-box">
-        <span style="color:var(--text-muted);font-size:0.88rem;">Aperçu de la photo</span>
+        <span class="muted">Aucune photo pour l'instant</span>
       </div>
 
-      <label class="btn btn-primary" style="width:100%;margin-bottom:14px;cursor:pointer;">
-        📷 Prendre en photo / Choisir une image
-        <input id="camera-input" type="file" accept="image/*" capture="environment" class="hidden" />
-      </label>
+      <div class="capture-row">
+        <label class="btn btn-primary">
+          📷 Prendre une photo
+          <input id="camera-input" type="file" accept="image/*" capture="environment" class="hidden" />
+        </label>
+        <label class="btn btn-ghost">
+          🖼️ Galerie
+          <input id="gallery-input" type="file" accept="image/*" class="hidden" />
+        </label>
+      </div>
+
+      <div id="scan-status" class="scan-status hidden" role="status" aria-live="polite">
+        <span id="scan-status-text"></span>
+        <div id="scan-progress" class="progress hidden"><div id="scan-progress-bar" class="progress-bar"></div></div>
+      </div>
+
+      <div id="scan-candidates" class="cand-list hidden" aria-label="Résultats possibles"></div>
+
+      <div class="scan-search">
+        <input id="scan-search" class="input-field" type="search" autocomplete="off" placeholder="Ce n'est pas le bon ? Cherche par nom…" />
+        <button type="button" id="btn-scan-search" class="btn btn-ghost">Chercher</button>
+      </div>
 
       <form id="scan-form">
+        <h4 class="form-title">Fiche à ajouter <span class="muted">(modifiable)</span></h4>
         <div class="form-group">
           <label for="item-title">Nom *</label>
-          <div style="display:flex;gap:8px;">
-            <input id="item-title" class="input-field" type="text" required placeholder="Ex: Game Boy Advance SP..." style="flex:1;" />
-            <button type="button" id="btn-autofill" class="btn btn-ghost" title="Chercher les infos en ligne">🔎 Auto</button>
-          </div>
+          <input id="item-title" class="input-field" type="text" required maxlength="120" placeholder="Ex : Game Boy Advance SP" />
         </div>
 
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div class="form-row">
           <div class="form-group">
             <label for="item-category">Catégorie</label>
             <select id="item-category" class="select-field">
@@ -205,15 +252,16 @@
               <option value="Sega">Sega</option>
               <option value="Atari">Atari</option>
               <option value="Sony">Sony</option>
+              <option value="Microsoft">Microsoft</option>
               <option value="Autre">Autre</option>
             </select>
           </div>
         </div>
 
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div class="form-row">
           <div class="form-group">
             <label for="item-platform">Plateforme</label>
-            <input id="item-platform" class="input-field" type="text" placeholder="Ex: Wii, SNES..." />
+            <input id="item-platform" class="input-field" type="text" maxlength="60" placeholder="Ex : Wii, SNES…" />
           </div>
           <div class="form-group">
             <label for="item-status">Statut</label>
@@ -224,14 +272,14 @@
           </div>
         </div>
 
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div class="form-row">
           <div class="form-group">
             <label for="item-year">Année</label>
-            <input id="item-year" class="input-field" type="number" placeholder="2011" />
+            <input id="item-year" class="input-field" type="number" min="1950" max="2100" placeholder="2011" />
           </div>
           <div class="form-group">
-            <label for="item-condition">État</label>
-            <input id="item-condition" class="input-field" type="text" placeholder="PAL, Boîte, Loose..." />
+            <label for="item-condition">État / région</label>
+            <input id="item-condition" class="input-field" type="text" maxlength="60" placeholder="PAL, NTSC-J…" />
           </div>
         </div>
 
@@ -245,35 +293,32 @@
           </select>
         </div>
 
-        <label style="display:flex;align-items:center;gap:8px;margin:8px 0 16px;font-size:0.9rem;cursor:pointer;">
+        <label class="check-row">
           <input id="item-collector" type="checkbox" />
           <span>Édition Collector</span>
         </label>
 
-        <button type="submit" class="btn btn-primary" style="width:100%;">Ajouter à la collection</button>
+        <button type="submit" class="btn btn-primary btn-block">➕ Ajouter à la collection</button>
       </form>
     </div>
   </div>
 
-  <!-- NAVIGATION BASSE : EXPLORER / PHOTO / SAUVEGARDE -->
+  <!-- NAVIGATION BASSE -->
   <nav class="bottom-nav" aria-label="Navigation principale">
     <button class="nav-item active" data-tab="explore">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
       <span>Explorer</span>
     </button>
-
     <button class="nav-item" data-tab="friends">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
       <span>Amis <b id="friends-badge" class="nav-badge hidden"></b></span>
     </button>
-
-    <button id="btn-open-scan" class="nav-scan-btn" aria-label="Prendre en photo" title="Prendre en photo">
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+    <button id="btn-open-scan" class="nav-scan-btn" aria-label="Ajouter avec une photo" title="Ajouter avec une photo">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
     </button>
-
     <button class="nav-item" data-tab="backup">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-      <span>Sauvegarde</span>
+      <span>Données</span>
     </button>
   </nav>
 
@@ -290,7 +335,7 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="js/boot-guard.js?v=9"></script>
-  <script type="module" src="js/app.js?v=9"></script>
+  <script src="js/boot-guard.js?v=10"></script>
+  <script type="module" src="js/app.js?v=10"></script>
 </body>
 </html>

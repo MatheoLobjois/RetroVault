@@ -34,7 +34,7 @@ async function boot({ withIndexedDB = true, social = false, loggedOut = false } 
 test('e2e : parcours complet (recherche, ajout, import, partage)', async () => {
   const w = await boot();
   const d = w.document;
-  assert.equal(d.getElementById('app-version').textContent, 'v9 ✓');
+  assert.equal(d.getElementById('app-version').textContent, 'v10 ✓');
   assert.ok(/Aucun élément/.test(d.getElementById('items-grid').innerHTML));
 
   const si = d.getElementById('search-input');
@@ -73,7 +73,7 @@ test('e2e : la vue « base de données » affiche contenu et source', async () =
 test("e2e : IndexedDB bloqué => l'app démarre quand même, avec avertissement", async () => {
   const w = await boot({ withIndexedDB: false });
   const d = w.document;
-  assert.equal(d.getElementById('app-version').textContent, 'v9 ✓');
+  assert.equal(d.getElementById('app-version').textContent, 'v10 ✓');
   assert.equal(w.__rvBooted, true);
   assert.ok(!d.getElementById('storage-warning').classList.contains('hidden'));
   d.getElementById('list-text-input').value = '[X] Tetris | Principal | PAL';
@@ -200,5 +200,56 @@ test('e2e : fenêtre « Mon compte » sans profils locaux ni PIN, avec aide mot 
   assert.equal(d.getElementById('new-user-pin'), null);
   assert.match(d.getElementById('guest-note').textContent, /invité/);
   assert.match(d.getElementById('pw-hint').textContent, /72/);
+  w.close();
+});
+
+test('e2e : état vide, tableau de bord, filtres repliables', async () => {
+  const w = await boot();
+  const d = w.document;
+  assert.ok(d.querySelector('#items-grid .empty-state'), 'état vide avec appels à l\'action');
+  assert.ok(!d.getElementById('btn-header-login') || d.getElementById('btn-header-login').classList.contains('hidden'), 'pas de bouton Se connecter sans compte en ligne configuré');
+  assert.equal(d.getElementById('dash-percent').textContent, '0');
+
+  d.querySelector('[data-empty="photo"]').click(); await wait(100);
+  assert.ok(d.getElementById('scan-modal').classList.contains('open'), 'le bouton « photo » de l\'état vide ouvre la fenêtre photo');
+  d.getElementById('btn-close-scan').click();
+
+  d.getElementById('list-text-input').value = '[X] Tetris | Principal | PAL\n[X] Zelda | Principal | PAL\n[ ] Mario | Principal | PAL\n[ ] Metroid | Principal | PAL';
+  d.getElementById('btn-parse-text').click(); await wait(500);
+  assert.equal(d.getElementById('dash-percent').textContent, '50', '2 possédés sur 4');
+  assert.equal(d.getElementById('progress-bar').style.width, '50%');
+
+  d.querySelector('[data-filter-status="missing"]').click(); await wait(200);
+  assert.equal(d.getElementById('filters-count').textContent, '1');
+  assert.equal(d.querySelectorAll('#items-grid .item-card').length, 2);
+  assert.equal(d.querySelector('.item-card').dataset.brand.length > 0, true, 'couleur de constructeur');
+  d.getElementById('btn-reset-filters').click(); await wait(200);
+  assert.equal(d.querySelectorAll('#items-grid .item-card').length, 4);
+  assert.ok(d.getElementById('filters-count').classList.contains('hidden'));
+  w.close();
+});
+
+test('e2e : le bouton « Se connecter » n\'apparaît qu\'en mode invité (compte en ligne configuré)', async () => {
+  const w = await boot({ social: true, loggedOut: true });
+  const d = w.document;
+  await wait(800);
+  const btn = d.getElementById('btn-header-login');
+  assert.ok(!btn.classList.contains('hidden'), 'visible pour un invité');
+  assert.equal(d.getElementById('active-user-name').textContent, 'Invité');
+  btn.click(); await wait(150);
+  assert.ok(d.getElementById('user-modal').classList.contains('open'), 'ouvre la fenêtre de connexion');
+
+  d.getElementById('cloud-email').value = 'moi@x.io';
+  d.getElementById('cloud-password').value = 'motdepasse-solide';
+  d.getElementById('cloud-form').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true })); await wait(700);
+  assert.ok(btn.classList.contains('hidden'), 'masqué une fois connecté');
+  assert.equal(d.getElementById('active-user-name').textContent, 'Moi');
+  w.close();
+});
+
+test('e2e : le bouton « Se connecter » est masqué pour un utilisateur déjà connecté', async () => {
+  const w = await boot({ social: true });
+  await wait(800);
+  assert.ok(w.document.getElementById('btn-header-login').classList.contains('hidden'));
   w.close();
 });

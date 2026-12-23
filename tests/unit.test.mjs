@@ -11,6 +11,7 @@ import { SupabaseCloudService } from '../js/services/SupabaseCloudService.js';
 import { ShareService } from '../js/services/ShareService.js';
 import { PdfService } from '../js/services/PdfService.js';
 import { StorageService } from '../js/services/StorageService.js';
+import { ScannerService } from '../js/services/ScannerService.js';
 
 /* ---------- Import de collections ---------- */
 test('import : format RetroVault, catégories fiables', () => {
@@ -207,4 +208,29 @@ test('sécurité : aucun secret en dur et scripts CDN avec SRI', () => {
       assert.ok(/sha384-/.test(src), `SRI manquant pour ${m[0]} dans ${f}`);
     }
   }
+});
+
+/* ---------- Photo : classement des résultats ---------- */
+const CATALOG = [
+  { title: 'Pokémon Version Rouge', platform: 'Game Boy' }, { title: 'Pokémon Version Bleue', platform: 'Game Boy' },
+  { title: 'Pokémon Version Jaune', platform: 'Game Boy' }, { title: 'Pokémon Émeraude', platform: 'Game Boy Advance' },
+  { title: 'The Legend of Zelda: Skyward Sword', platform: 'Wii' }, { title: 'The Legend of Zelda: Skyward Sword HD', platform: 'Nintendo Switch' },
+  { title: 'Zelda II: The Adventure of Link', platform: 'NES' }, { title: 'Sonic The Hedgehog 2', platform: 'Mega Drive' }, { title: 'Tetris', platform: 'Game Boy' }
+];
+const best = (text) => ScannerService.rankCandidates(text, CATALOG, { min: 0.5 })[0]?.item.title;
+
+test('photo : le bon jeu est reconnu, même avec des fautes de lecture', () => {
+  assert.equal(best('POKEMON\nVERSION ROUGE\nGAME BOY'), 'Pokémon Version Rouge');
+  assert.equal(best('P0KEMON UERSION ROUGE'), 'Pokémon Version Rouge');
+  assert.equal(best('ZELDA\nSKYWARD SWORD\nWii'), 'The Legend of Zelda: Skyward Sword');
+  assert.equal(best('ZELDA SKYWARD SWORD HD Nintendo Switch'), 'The Legend of Zelda: Skyward Sword HD');
+  assert.equal(best('TETRIS\nNintendo GAME BOY'), 'Tetris');
+  assert.equal(best('lorem ipsum 1234 sans rapport'), undefined, 'texte sans rapport : aucun faux positif');
+});
+
+test('photo : requêtes de recherche sans les lignes génériques', () => {
+  const q = ScannerService.textToQueries('POKEMON\n\nVERSION ROUGE\nNintendo\n©1999 xx\nGAME BOY');
+  assert.equal(q[0], 'POKEMON VERSION ROUGE');
+  assert.ok(!q.some((x) => /^(nintendo|game boy)$/i.test(x)));
+  assert.deepEqual(ScannerService.textToQueries('12\n..\nxx'), []);
 });

@@ -1,7 +1,7 @@
 /**
  * PdfService - PDF de la liste des manquants : nom du jeu + console (jsPDF chargé à la demande).
  */
-import { FORMATS, FORMAT_HELP } from '../formats.js?v=9';
+import { FORMATS, FORMAT_HELP } from '../formats.js?v=10';
 
 const JSPDF_URL = 'https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js';
 const JSPDF_SRI = 'sha384-qovJwSBbRDPP5cEjCp8S0UP66wrvnjaa60XMOGzTNanrThcrGfXfnZkvgY8N1KT3';

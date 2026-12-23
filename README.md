@@ -101,7 +101,7 @@ service cloud.firestore {
 La clé Firebase web n'est pas secrète : ce sont les règles Firestore ci-dessus qui protègent les données (chacun ne lit que sa collection).
 
 ## Photo, import
-- **Photo** : le texte visible (titre sur la jaquette, nom sur la console) est lu dans le navigateur (Tesseract.js, téléchargé à la 1re utilisation) puis cherché sur Wikidata. Résultat à vérifier : la lecture marche surtout sur du texte net, pas sur les logos très stylisés. Le bouton « 🔎 Auto » refait la recherche depuis le nom saisi.
+- **Photo** : bouton 📸 (ou « Prendre une photo »/« Galerie »). L'image est nettoyée (niveaux de gris, contraste), le texte est lu dans le navigateur (Tesseract.js, ~10 Mo au premier usage), puis RetroVault cherche dans ton catalogue local et sur Wikidata et classe les résultats (fautes de lecture tolérées). Le meilleur résultat pré-remplit la fiche ; tu peux choisir un autre résultat, chercher par nom, corriger n'importe quel champ (nom, plateforme, année, format, J'ai/Manquant…), puis **Ajouter à la collection**. La lecture marche surtout sur du texte net (titre sur la jaquette, étiquette), pas sur les logos très stylisés ou en cas de reflets.
 - **PDF des manquants** : onglet Sauvegarde > « PDF des manquants » (nom du jeu, console, cases à cocher, regroupé par console).
 - **Paires de jeux** : « Pokémon X et Y » est proposé en deux jeux séparés (X et Y), idem Rouge/Bleu, Soleil/Lune…
 - **Import** : `.txt` (format `=== PLATEFORME ===` + `[X]`), `.csv`, `.xlsx`/`.xls` (colonnes reconnues : titre, plateforme, statut, état, année, prix), `.json` (export RetroVault) ou simple liste d'un titre par ligne.
@@ -133,8 +133,8 @@ Modèle de menaces et limites : voir `SECURITY.md`.
 **Clé RAWG historique** : l'ancienne clé (`56509a2b…`) est dans l'historique git public. Révoque-la sur rawg.io si elle est à toi, ou ignore-la si elle ne l'est pas : elle n'est plus utilisée.
 
 ## Si la page reste vide
-- Le badge **v9 ✓** à côté du logo confirme que le JavaScript a démarré. Sinon : Ctrl+Maj+R (rechargement forcé) ou navigation privée — GitHub Pages garde les fichiers en cache ~10 min. Une bannière rouge affiche l'erreur exacte.
-- Après chaque mise à jour, augmente le numéro `?v=9` (index.html et imports) pour forcer le rechargement.
+- Le badge **v10 ✓** à côté du logo confirme que le JavaScript a démarré. Sinon : Ctrl+Maj+R (rechargement forcé) ou navigation privée — GitHub Pages garde les fichiers en cache ~10 min. Une bannière rouge affiche l'erreur exacte.
+- Après chaque mise à jour, augmente le numéro `?v=10` (index.html et imports) pour forcer le rechargement.
 
 ## Stockage local bloqué
 Si ton navigateur bloque le stockage du site (navigation privée, « bloquer les cookies et données de sites »), l'app démarre quand même en **mémoire** avec un bandeau d'avertissement : les données ne sont pas conservées. Autorise le stockage pour le site, ou utilise un compte en ligne (Supabase).
