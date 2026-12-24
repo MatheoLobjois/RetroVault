@@ -35,7 +35,7 @@ async function boot({ withIndexedDB = true, social = false, loggedOut = false } 
 test('e2e : parcours complet (recherche, ajout, import, panneau Données)', async () => {
   const w = await boot();
   const d = w.document;
-  assert.equal(d.getElementById('app-version').textContent, 'v11 ✓');
+  assert.equal(d.getElementById('app-version').textContent, 'v12 ✓');
   assert.ok(/Aucun élément/.test(d.getElementById('items-grid').innerHTML));
 
   const si = d.getElementById('search-input');
@@ -73,7 +73,7 @@ test('e2e : la vue « base de données » affiche contenu et source', async () =
 test("e2e : IndexedDB bloqué => l'app démarre quand même, avec avertissement", async () => {
   const w = await boot({ withIndexedDB: false });
   const d = w.document;
-  assert.equal(d.getElementById('app-version').textContent, 'v11 ✓');
+  assert.equal(d.getElementById('app-version').textContent, 'v12 ✓');
   assert.equal(w.__rvBooted, true);
   assert.ok(!d.getElementById('storage-warning').classList.contains('hidden'));
   d.getElementById('list-text-input').value = '[X] Tetris | Principal | PAL';
@@ -110,8 +110,11 @@ test('e2e : onglet Amis (liste, manquants d\'un ami, envoi, boîte de réception
   assert.match(d.getElementById('inbox-list').textContent, /<b>ça<\/b>/);
 
   d.querySelector('[data-fa="wish"]').click(); await wait(300);
-  assert.match(d.querySelector('.friend-wish').textContent, /Zelda <i>Wii<\/i>/);
-  assert.equal(d.querySelectorAll('.friend-wish i').length, 0);
+  assert.ok(d.getElementById('wish-modal').classList.contains('open'), 'la visionneuse s\'ouvre');
+  assert.match(d.getElementById('wish-title').textContent, /@bob/);
+  assert.match(d.getElementById('wish-body').textContent, /Zelda <i>Wii<\/i>/);
+  assert.equal(d.querySelectorAll('#wish-body i').length, 0, 'texte affiché sans interprétation HTML');
+  d.getElementById('btn-close-wish').click();
 
   // envoyer ses manquants à un ami
   d.getElementById('list-text-input').value = '[ ] Pokémon X | Principal | PAL\n[ ] Pokémon Y | Principal | PAL';
@@ -251,5 +254,71 @@ test('e2e : le bouton « Se connecter » est masqué pour un utilisateur déjà 
   const w = await boot({ social: true });
   await wait(800);
   assert.ok(w.document.getElementById('btn-header-login').classList.contains('hidden'));
+  w.close();
+});
+
+test('e2e : visionneuse — grosse liste d\'un ami (groupes, recherche, filtres, pagination, « Tu l\'as »)', async () => {
+  const w = await boot({ social: true });
+  const d = w.document;
+  await wait(800);
+  const platforms = ['Game Boy', 'Super Nintendo', 'Mega Drive', 'PlayStation'];
+  w.__bigWishlist = Array.from({ length: 300 }, (_, i) => ({
+    item_id: `i${i}`, title: `Jeu ${i}`, platform: platforms[i % 4], category: 'game',
+    brand: ['Nintendo', 'Nintendo', 'Sega', 'Sony'][i % 4], year: 1990 + (i % 20), is_collector: i % 25 === 0, format: i % 3 === 0 ? 'complete' : ''
+  })).concat([{ item_id: 'c1', title: 'Game Boy Color', platform: 'Game Boy Color', category: 'console', brand: 'Nintendo', year: 1998, is_collector: true }]);
+  // je possède « Jeu 4 » (Game Boy) : il doit être repéré
+  d.getElementById('list-text-input').value = '=== GAME BOY ===\n[X] Jeu 4 | Principal | PAL';
+  d.getElementById('btn-parse-text').click(); await wait(500);
+  d.querySelector('[data-tab="friends"]').click(); await wait(400);
+  d.querySelector('[data-fa="wish"]').click(); await wait(400);
+
+  assert.equal(d.querySelectorAll('#wish-stats .wish-stat')[0].textContent.trim(), '301 au total');
+  const groups = [...d.querySelectorAll('#wish-body .wish-group')];
+  assert.equal(groups.length, 5, '4 plateformes + « Consoles »');
+  assert.match(groups[0].querySelector('summary').textContent, /Consoles/, 'les consoles en premier');
+  assert.ok(groups[0].open, 'le petit groupe « Consoles » est ouvert');
+  assert.ok(groups.slice(1).every((g) => !g.open), 'liste longue : les autres groupes sont repliés pour garder une vue d\'ensemble');
+  assert.equal(d.querySelectorAll('#wish-body .wish-card').length, 241, '4 groupes limités à 60 cartes + 1 console');
+
+  // recherche : ouvre les groupes concernés
+  const search = d.getElementById('wish-search');
+  search.value = 'jeu 17'; search.dispatchEvent(new w.Event('input', { bubbles: true })); await wait(150);
+  const hits = [...d.querySelectorAll('#wish-body .wish-card .wish-title')].map((e) => e.textContent);
+  assert.ok(hits.includes('Jeu 17') && hits.every((t) => /jeu 17/i.test(t)));
+  search.value = ''; search.dispatchEvent(new w.Event('input', { bubbles: true })); await wait(100);
+
+  // filtre console + plateforme
+  d.querySelector('[data-wish-type="console"]').click(); await wait(100);
+  assert.equal(d.querySelectorAll('#wish-body .wish-card').length, 1);
+  d.querySelector('[data-wish-type="all"]').click(); await wait(100);
+  const sel = d.getElementById('wish-platform');
+  sel.value = 'Game Boy'; sel.dispatchEvent(new w.Event('change', { bubbles: true })); await wait(100);
+  assert.equal(d.querySelectorAll('#wish-body .wish-group').length, 1);
+  assert.equal(d.querySelectorAll('#wish-body .wish-card').length, 60, 'pagination : 60 cartes d\'abord (sur 75)');
+  d.querySelector('[data-wish-more]').click(); await wait(100);
+  assert.equal(d.querySelectorAll('#wish-body .wish-card').length, 75, 'les 75 jeux Game Boy sont affichés après « Afficher plus »');
+  assert.equal(d.querySelectorAll('[data-wish-more]').length, 0);
+
+  // « Tu l'as »
+  assert.ok(!d.getElementById('wish-own-chip').classList.contains('hidden'));
+  assert.match(d.getElementById('wish-own-chip').textContent, /\(1\)/);
+  d.getElementById('wish-own-chip').click(); await wait(100);
+  const own = [...d.querySelectorAll('#wish-body .wish-card')];
+  assert.equal(own.length, 1);
+  assert.match(own[0].textContent, /Jeu 4/);
+  assert.ok(own[0].classList.contains('mine'));
+  w.close();
+});
+
+test('e2e : une liste reçue s\'ouvre dans la visionneuse et se marque comme lue', async () => {
+  const w = await boot({ social: true });
+  const d = w.document;
+  await wait(800);
+  d.querySelector('[data-tab="friends"]').click(); await wait(500);
+  assert.match(d.querySelector('.share-preview').textContent, /Pokémon Y/);
+  d.querySelector('[data-fa="openshare"]').click(); await wait(400);
+  assert.match(d.getElementById('wish-title').textContent, /Reçu de @bob/);
+  assert.match(d.getElementById('wish-body').textContent, /Pokémon Y/);
+  assert.equal(w.__fakeState.inbox[0].read_at, 'now', 'marquée lue à l\'ouverture');
   w.close();
 });

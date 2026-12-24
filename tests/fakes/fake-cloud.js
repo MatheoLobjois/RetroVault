@@ -29,7 +29,7 @@ class FakeCloud {
   async sendFriendRequest(u) { if (u === 'inconnu') throw new Error('Aucun utilisateur avec ce pseudo.'); state.requests.push(u); }
   async acceptFriend() {}
   async removeFriendship() {}
-  async friendWishlist() { return [{ item_id: 'x', title: 'Zelda <i>Wii</i>', platform: 'Wii', is_collector: true }]; }
+  async friendWishlist() { return globalThis.__bigWishlist ?? state.wishlist ?? [{ item_id: 'x', title: 'Zelda <i>Wii</i>', platform: 'Wii', is_collector: true }]; }
   async shareMissing(to, items, message) { state.sent.push({ to, n: items.length, message }); return items.length; }
 }
 

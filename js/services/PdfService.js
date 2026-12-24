@@ -1,7 +1,7 @@
 /**
  * PdfService - PDF de la liste des manquants : nom du jeu + console (jsPDF chargé à la demande).
  */
-import { FORMATS, FORMAT_HELP } from '../formats.js?v=11';
+import { FORMATS, FORMAT_HELP } from '../formats.js?v=12';
 
 const JSPDF_URL = 'https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js';
 const JSPDF_SRI = 'sha384-qovJwSBbRDPP5cEjCp8S0UP66wrvnjaa60XMOGzTNanrThcrGfXfnZkvgY8N1KT3';
@@ -35,7 +35,7 @@ export class PdfService {
     }
     return [...groups.entries()]
       .sort(([a], [b]) => (a === 'Consoles' ? -1 : b === 'Consoles' ? 1 : a.localeCompare(b, 'fr')))
-      .map(([name, list]) => [name, list.sort((x, y) => x.title.localeCompare(y.title, 'fr'))]);
+      .map(([name, list]) => [name, list.sort((x, y) => x.title.localeCompare(y.title, 'fr', { numeric: true }))]);
   }
 
   static async exportMissing(items, ownerName = '', { save = true } = {}) {

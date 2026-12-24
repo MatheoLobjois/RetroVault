@@ -52,7 +52,7 @@ export const SUPABASE_CONFIG = {
 };
 ```
 4. **Jamais** la clé `secret` (`sb_secret_…`) ni `service_role` dans le dépôt : elle contourne toute la sécurité.
-5. Commit + push. Attends 1 à 2 minutes (GitHub Pages), ouvre le site et fais **Ctrl+Maj+R**. Le badge doit afficher **v11 ✓**.
+5. Commit + push. Attends 1 à 2 minutes (GitHub Pages), ouvre le site et fais **Ctrl+Maj+R**. Le badge doit afficher **v12 ✓**.
 
 ## 7. Premier test
 1. Sur le site : icône profil > **Compte en ligne** > pseudo (3 à 20 caractères, lettres/chiffres/_ ; c'est ton identifiant d'ami), e-mail, mot de passe > **Créer le compte**. Confirme l'e-mail si demandé, puis connecte-toi.

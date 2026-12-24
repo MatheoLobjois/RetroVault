@@ -1,16 +1,16 @@
 /**
  * App - Contrôleur principal (BD interne + RAWG.io direct + Multi-utilisateur)
  */
-import { StorageService } from './services/StorageService.js?v=11';
-import { AuthService } from './services/AuthService.js?v=11';
-import { CatalogService } from './services/CatalogService.js?v=11';
-import { ScannerService } from './services/ScannerService.js?v=11';
-import { createCloud } from './services/CloudService.js?v=11';
-import { PdfService } from './services/PdfService.js?v=11';
-import { checkPassword, passwordHint } from './passwordPolicy.js?v=11';
-import { FORMATS, FORMAT_KEYS, FORMAT_HELP, stripPriceLabel } from './formats.js?v=11';
-import { CollectionParserService } from './services/CollectionParserService.js?v=11';
-import { CollectionStore } from './store/CollectionStore.js?v=11';
+import { StorageService } from './services/StorageService.js?v=12';
+import { AuthService } from './services/AuthService.js?v=12';
+import { CatalogService } from './services/CatalogService.js?v=12';
+import { ScannerService } from './services/ScannerService.js?v=12';
+import { createCloud } from './services/CloudService.js?v=12';
+import { PdfService } from './services/PdfService.js?v=12';
+import { checkPassword, passwordHint } from './passwordPolicy.js?v=12';
+import { FORMATS, FORMAT_KEYS, FORMAT_HELP, stripPriceLabel } from './formats.js?v=12';
+import { CollectionParserService } from './services/CollectionParserService.js?v=12';
+import { CollectionStore } from './store/CollectionStore.js?v=12';
 
 const storage = new StorageService();
 const auth = new AuthService(storage);
@@ -666,6 +666,151 @@ function bindCloudEvents() {
   });
 }
 
+/* ===== Visionneuse de listes : manquants d'un ami, listes reçues ===== */
+const wishNorm = (str) => String(str ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+const WISH_PAGE = 60;
+let wish = null;
+let lastInbox = new Map();
+
+/** Unifie les deux formes de données : friend_wishlist (title, platform…) et messages reçus (t, p, c…). */
+function toWishItem(x) {
+  const fmt = x.format ?? x.f;
+  return {
+    title: String(x.title ?? x.t ?? '').slice(0, 120),
+    platform: String(x.platform ?? x.p ?? '').slice(0, 60),
+    category: (x.category ?? x.c) === 'console' ? 'console' : 'game',
+    brand: String(x.brand ?? x.b ?? 'Autre').slice(0, 20),
+    year: Number(x.year ?? x.y) || null,
+    isCollector: Boolean(x.is_collector ?? x.col),
+    format: FORMAT_KEYS.includes(fmt) ? fmt : ''
+  };
+}
+
+/** « Tu l'as » : même titre et même plateforme (ou plateforme inconnue) parmi mes éléments possédés. */
+function iOwn(item, owned) {
+  const t = wishNorm(item.title);
+  const pl = wishNorm(item.platform);
+  return owned.some(([ot, op]) => ot === t && (!pl || !op || op === pl || op.includes(pl) || pl.includes(op)));
+}
+
+function openWishViewer({ title, subtitle = '', owner = '', items }) {
+  const owned = store.getMergedCollection().filter((i) => i.status === 'owned').map((i) => [wishNorm(i.title), wishNorm(i.platform)]);
+  const list = items.map(toWishItem).filter((x) => x.title).map((x) => ({ ...x, mine: iOwn(x, owned) }));
+  wish = { title, subtitle, owner, items: list, q: '', type: 'all', own: false, platform: 'all', limits: {}, open: new Set() };
+  document.getElementById('wish-search').value = '';
+  document.getElementById('wish-modal').classList.add('open');
+  renderWish();
+  document.getElementById('wish-body').scrollTop = 0;
+}
+
+const wishGroup = (i) => (i.category === 'console' ? 'Consoles' : i.platform || 'Autre plateforme');
+
+function wishFiltered(w) {
+  const q = wishNorm(w.q);
+  return w.items.filter((i) => {
+    if (w.type === 'game' && i.category !== 'game') return false;
+    if (w.type === 'console' && i.category !== 'console') return false;
+    if (w.type === 'collector' && !i.isCollector) return false;
+    if (w.own && !i.mine) return false;
+    if (w.platform !== 'all' && wishGroup(i) !== w.platform) return false;
+    return !q || wishNorm(`${i.title} ${i.platform}`).includes(q);
+  });
+}
+
+function wishCard(i) {
+  return `<div class="wish-card${i.mine ? ' mine' : ''}" data-brand="${clip(i.brand, 20)}">
+    <div class="wish-title">${clip(i.title, 120)}</div>
+    <div class="wish-meta">${clip(i.platform, 60)}${i.year ? ` · ${i.year}` : ''}</div>
+    <div class="wish-tags">${i.format ? `<span class="format-tag fmt-${i.format}">${FORMATS[i.format]}</span>` : ''}${i.isCollector ? '<span class="tag-collector">★ Collector</span>' : ''}${i.mine ? '<span class="tag-mine">🎁 Tu l\'as</span>' : ''}</div>
+  </div>`;
+}
+
+function renderWish() {
+  const w = wish;
+  if (!w) return;
+  document.getElementById('wish-title').textContent = w.title;
+  document.getElementById('wish-sub').textContent = w.subtitle;
+
+  const all = w.items;
+  const mine = all.filter((i) => i.mine).length;
+  document.getElementById('wish-stats').innerHTML =
+    `<span class="wish-stat"><b>${all.length}</b> au total</span>`
+    + `<span class="wish-stat"><b>${all.filter((i) => i.category === 'game').length}</b> jeux</span>`
+    + `<span class="wish-stat"><b>${all.filter((i) => i.category === 'console').length}</b> consoles</span>`
+    + `<span class="wish-stat"><b>${all.filter((i) => i.isCollector).length}</b> collectors</span>`
+    + (mine ? `<span class="wish-stat mine">🎁 <b>${mine}</b> que tu possèdes</span>` : '');
+
+  const ownChip = document.getElementById('wish-own-chip');
+  ownChip.classList.toggle('hidden', mine === 0);
+  ownChip.textContent = `🎁 Je l'ai (${mine})`;
+  ownChip.classList.toggle('active', w.own);
+  document.querySelectorAll('[data-wish-type]').forEach((b) => b.classList.toggle('active', b.dataset.wishType === w.type));
+
+  const counts = new Map();
+  for (const i of all) counts.set(wishGroup(i), (counts.get(wishGroup(i)) || 0) + 1);
+  const names = [...counts.keys()].sort((a, b) => (a === 'Consoles' ? -1 : b === 'Consoles' ? 1 : a.localeCompare(b, 'fr')));
+  const select = document.getElementById('wish-platform');
+  select.innerHTML = `<option value="all">Toutes les consoles (${names.length})</option>`
+    + names.map((n) => `<option value="${clip(n, 60)}"${n === w.platform ? ' selected' : ''}>${clip(n, 60)} (${counts.get(n)})</option>`).join('');
+
+  const filtered = wishFiltered(w);
+  const groups = new Map();
+  for (const i of filtered) {
+    const g = wishGroup(i);
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g).push(i);
+  }
+  const body = document.getElementById('wish-body');
+  if (filtered.length === 0) {
+    body.innerHTML = `<div class="empty-state"><div class="empty-emoji">🔎</div><h3>Aucun résultat</h3><p>Rien ne correspond à cette recherche.</p>
+      <div class="empty-actions"><button class="btn btn-ghost" data-wish-reset="1">↺ Réinitialiser</button></div></div>`;
+    return;
+  }
+  const autoOpen = filtered.length <= 80 || w.q || w.type !== 'all' || w.own || w.platform !== 'all';
+  body.innerHTML = [...groups.keys()].sort((a, b) => (a === 'Consoles' ? -1 : b === 'Consoles' ? 1 : a.localeCompare(b, 'fr'))).map((name) => {
+    const list = groups.get(name).sort((a, b) => a.title.localeCompare(b.title, 'fr', { numeric: true }));
+    const limit = w.limits[name] || WISH_PAGE;
+    return `<details class="wish-group" data-group="${clip(name, 60)}"${autoOpen || w.open.has(name) || (name === 'Consoles' && list.length <= 12) ? ' open' : ''}>
+      <summary><span>${clip(name, 60)}</span><b>${list.length}</b></summary>
+      <div class="wish-grid">${list.slice(0, limit).map(wishCard).join('')}</div>
+      ${list.length > limit ? `<button class="btn btn-ghost btn-sm wish-more" data-wish-more="${clip(name, 60)}">Afficher plus (${list.length - limit})</button>` : ''}
+    </details>`;
+  }).join('');
+}
+
+function bindWishViewer() {
+  const modal = document.getElementById('wish-modal');
+  const body = document.getElementById('wish-body');
+  const refresh = () => renderWish();
+  document.getElementById('btn-close-wish').addEventListener('click', () => { modal.classList.remove('open'); wish = null; });
+  document.getElementById('wish-search').addEventListener('input', (e) => { if (wish) { wish.q = e.target.value; refresh(); } });
+  document.getElementById('wish-platform').addEventListener('change', (e) => { if (wish) { wish.platform = e.target.value; refresh(); } });
+  modal.addEventListener('click', (e) => {
+    if (!wish) return;
+    const type = e.target.closest('[data-wish-type]');
+    if (type) { wish.type = type.dataset.wishType; return refresh(); }
+    if (e.target.closest('[data-wish-own]')) { wish.own = !wish.own; return refresh(); }
+    const more = e.target.closest('[data-wish-more]');
+    if (more) { const n = more.dataset.wishMore; wish.limits[n] = (wish.limits[n] || WISH_PAGE) + WISH_PAGE; return refresh(); }
+    if (e.target.closest('[data-wish-reset]')) {
+      Object.assign(wish, { q: '', type: 'all', own: false, platform: 'all' });
+      document.getElementById('wish-search').value = '';
+      return refresh();
+    }
+  });
+  body.addEventListener('toggle', (e) => {
+    const g = e.target.closest?.('details[data-group]');
+    if (!g || !wish) return;
+    if (g.open) wish.open.add(g.dataset.group); else wish.open.delete(g.dataset.group);
+  }, true);
+  document.getElementById('btn-wish-pdf').addEventListener('click', async () => {
+    if (!wish) return;
+    const list = wishFiltered(wish);
+    if (!list.length) return showToast('Rien à exporter.');
+    try { await PdfService.exportMissing(list, wish.owner || wish.title); } catch (err) { showToast(`PDF impossible : ${err.message}`); }
+  });
+}
+
 /* ===== Amis et partage de manquants (Supabase) ===== */
 const FRIENDS_TTL = 10000;
 let friendsLoadedAt = 0;
@@ -674,11 +819,6 @@ let friendsTimer = null;
 
 const clip = (v, n) => escapeHTML(String(v ?? '').slice(0, n));
 const socialReady = () => Boolean(cloud.enabled && cloud.supportsSocial && cloud.user);
-
-function itemLine(x) {
-  const fmt = FORMATS[x.format ?? x.f] || '';
-  return `<li>${clip(x.title ?? x.t, 120)} <span class="muted">— ${clip(x.platform ?? x.p, 60)}${fmt ? ` · ${fmt}` : ''}${(x.is_collector ?? x.col) ? ' ★ Collector' : ''}</span></li>`;
-}
 
 async function updateInboxBadge() {
   const badge = document.getElementById('friends-badge');
@@ -727,21 +867,23 @@ async function loadFriends() {
       ? '<p class="muted">Pas encore d\'ami : ajoute un pseudo ci-dessus.</p>'
       : friends.map((r) => `<div class="user-row"><div><strong>${clip(r.display_name || r.username, 40)}</strong> <span class="muted">@${clip(r.username, 20)}</span></div>
           <div class="row-actions">
-            <button class="btn btn-ghost" data-fa="wish" data-id="${clip(r.other_id, 40)}">👀 Ses manquants</button>
+            <button class="btn btn-ghost" data-fa="wish" data-id="${clip(r.other_id, 40)}" data-u="${clip(r.username, 20)}">👀 Ses manquants</button>
             <button class="btn btn-primary" data-fa="send" data-id="${clip(r.other_id, 40)}" data-u="${clip(r.username, 20)}">📤 Envoyer les miens</button>
             <button class="btn btn-danger" data-fa="decline" data-fid="${clip(r.friendship_id, 20)}" data-remove="1">Retirer</button>
-          </div></div><div class="friend-wish hidden" id="wish-${clip(r.other_id, 40)}"></div>`).join('');
+          </div></div>`).join('');
 
+    lastInbox = new Map();
     document.getElementById('inbox-list').innerHTML = inbox.length === 0
       ? '<p class="muted">Rien reçu pour l\'instant.</p>'
       : inbox.map((m) => {
         const items = Array.isArray(m.items) ? m.items : [];
+        lastInbox.set(String(m.id), m);
         return `<div class="share-card ${m.read_at ? '' : 'unread'}"><div><strong>${clip(m.sender_name || m.sender_username, 40)}</strong>
           <span class="muted">@${clip(m.sender_username, 20)} · ${clip(String(m.created_at).slice(0, 10), 10)} · ${items.length} élément(s)</span></div>
           ${m.message ? `<p style="margin:6px 0;">« ${clip(m.message, 280)} »</p>` : ''}
-          <ul style="margin:6px 0 6px 18px;font-size:0.86rem;">${items.slice(0, 50).map(itemLine).join('')}</ul>
-          ${items.length > 50 ? '<p class="muted">… et d\'autres.</p>' : ''}
-          ${m.read_at ? '' : `<button class="btn btn-ghost" data-fa="read" data-id="${clip(m.id, 20)}">Marquer comme lu</button>`}</div>`;
+          <p class="share-preview">${items.slice(0, 3).map((x) => clip(x.t, 50)).join(' · ')}${items.length > 3 ? ` … +${items.length - 3}` : ''}</p>
+          <div class="row-actions"><button class="btn btn-primary btn-sm" data-fa="openshare" data-id="${clip(m.id, 20)}">👀 Voir les ${items.length} élément(s)</button>
+          ${m.read_at ? '' : `<button class="btn btn-ghost btn-sm" data-fa="read" data-id="${clip(m.id, 20)}">Marquer comme lu</button>`}</div></div>`;
       }).join('');
     updateInboxBadge();
   } catch (e) {
@@ -774,12 +916,13 @@ function bindFriends() {
         await cloud.removeFriendship(fid); reload();
       } else if (fa === 'read') { await cloud.markRead(id); reload(); }
       else if (fa === 'wish') {
-        const box = document.getElementById(`wish-${id}`);
-        if (!box.classList.contains('hidden')) return box.classList.add('hidden');
-        box.innerHTML = '<span class="muted">Chargement…</span>'; box.classList.remove('hidden');
         const list = await cloud.friendWishlist(id);
-        box.innerHTML = list.length === 0 ? '<span class="muted">Aucun manquant.</span>'
-          : `<strong>${list.length} manquant(s)</strong><ul>${list.slice(0, 200).map(itemLine).join('')}</ul>`;
+        openWishViewer({ title: `👀 Manquants de @${u}`, subtitle: 'Visible parce que vous êtes amis. Les jeux que tu possèdes déjà sont repérés 🎁', owner: `Manquants de @${u}`, items: list });
+      } else if (fa === 'openshare') {
+        const m = lastInbox.get(String(id));
+        if (!m) return;
+        openWishViewer({ title: `📬 Reçu de @${m.sender_username}`, subtitle: [String(m.created_at).slice(0, 10), m.message ? `« ${String(m.message).slice(0, 200)} »` : ''].filter(Boolean).join(' · '), owner: `Reçu de @${m.sender_username}`, items: Array.isArray(m.items) ? m.items : [] });
+        if (!m.read_at) { cloud.markRead(id).then(() => { friendsLoadedAt = 0; loadFriends(); }).catch(() => {}); }
       } else if (fa === 'send') {
         const missing = store.getMergedCollection().filter((i) => i.status === 'missing');
         if (!missing.length) return showToast('Tu n\'as aucun manquant à envoyer.');
@@ -857,8 +1000,9 @@ async function initCloudInBackground() {
     bindCloudEvents();
     bindDbViewer();
     bindFriends();
+    bindWishViewer();
     await store.init();
-    document.getElementById('app-version').textContent = 'v11 ✓';
+    document.getElementById('app-version').textContent = 'v12 ✓';
     window.__rvBooted = true;
     if (storage.fallbackReason) showStorageWarning(storage.fallbackReason);
     initCloudInBackground(); // en arrière-plan : n'empêche jamais l'affichage

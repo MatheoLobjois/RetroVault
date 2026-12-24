@@ -231,8 +231,6 @@ code { background: var(--bg-secondary); padding: 1px 6px; border-radius: 6px; fo
 .user-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; background: var(--bg-secondary); border: 1px solid var(--border); padding: 10px 14px; border-radius: var(--radius-md); margin-bottom: 8px; }
 .row-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .nav-badge { background: var(--danger); color: #fff; border-radius: 999px; padding: 0 6px; font-size: 0.68rem; margin-left: 2px; }
-.friend-wish { background: var(--bg-secondary); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px 14px; margin: -4px 0 10px; font-size: 0.86rem; }
-.friend-wish ul { margin: 6px 0 0 18px; }
 .share-card { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px 14px; margin-bottom: 10px; background: var(--bg-secondary); }
 .share-card.unread { border-color: var(--accent); background: var(--accent-soft); }
 
@@ -315,6 +313,45 @@ code { background: var(--bg-secondary); padding: 1px 6px; border-radius: 6px; fo
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
+/* ---------- Visionneuse de listes (manquants d'un ami / reçus) ---------- */
+.wish-box { display: flex; flex-direction: column; max-width: 1000px; height: min(90vh, 900px); padding: 0; overflow: hidden; }
+.wish-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 20px 22px 8px; }
+.wish-head h3 { font-size: 1.15rem; }
+.wish-head-actions { display: flex; gap: 6px; flex: none; }
+.wish-stats { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 22px 10px; }
+.wish-stat { background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 999px; padding: 3px 11px; font-size: 0.78rem; color: var(--text-secondary); }
+.wish-stat b { color: var(--text-primary); }
+.wish-stat.mine { border-color: rgba(52, 211, 153, 0.45); color: var(--success); }
+.wish-tools { padding: 0 22px 12px; display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid var(--border); }
+.wish-filters { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.wish-filters .format-select { width: auto; max-width: 250px; }
+.wish-filters .filter-chips { flex-wrap: wrap; overflow: visible; }
+.wish-body { flex: 1; overflow-y: auto; padding: 4px 22px 22px; }
+.wish-group { margin-top: 10px; border: 1px solid var(--border); border-radius: var(--radius-md); background: rgba(9, 12, 20, 0.35); }
+.wish-group > summary { cursor: pointer; list-style: none; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; font-weight: 700; position: sticky; top: 0; z-index: 1; background: var(--bg-card); border-radius: var(--radius-md); }
+.wish-group > summary::-webkit-details-marker { display: none; }
+.wish-group > summary::before { content: "▸"; margin-right: 8px; color: var(--text-muted); transition: transform 0.15s; }
+.wish-group[open] > summary::before { transform: rotate(90deg); }
+.wish-group > summary span { flex: 1; }
+.wish-group > summary b { background: var(--accent-soft); border-radius: 999px; padding: 0 10px; font-size: 0.78rem; }
+.wish-group[open] > summary { border-bottom: 1px solid var(--border); border-radius: var(--radius-md) var(--radius-md) 0 0; }
+.wish-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; padding: 12px; }
+.wish-card { --brand-color: #94a3b8; min-width: 0; border: 1px solid var(--border); border-left: 4px solid var(--brand-color); background: var(--bg-card); border-radius: 10px; padding: 9px 11px; display: flex; flex-direction: column; gap: 4px; }
+.wish-card[data-brand="Nintendo"] { --brand-color: #ef4444; }
+.wish-card[data-brand="Sega"] { --brand-color: #3b82f6; }
+.wish-card[data-brand="Atari"] { --brand-color: #f97316; }
+.wish-card[data-brand="Sony"] { --brand-color: #818cf8; }
+.wish-card[data-brand="Microsoft"] { --brand-color: #22c55e; }
+.wish-card.mine { border-color: rgba(52, 211, 153, 0.5); border-left-color: var(--success); background: color-mix(in srgb, var(--success) 7%, var(--bg-card)); }
+.wish-title { font-weight: 700; font-size: 0.9rem; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.wish-meta { color: var(--text-secondary); font-size: 0.78rem; }
+.wish-tags { display: flex; gap: 5px; flex-wrap: wrap; min-height: 4px; }
+.tag-collector, .tag-mine { font-size: 0.7rem; font-weight: 800; border-radius: 999px; padding: 1px 8px; }
+.tag-collector { color: var(--warning); background: var(--warning-soft); }
+.tag-mine { color: var(--success); background: var(--success-soft); }
+.wish-more { margin: 0 12px 12px; }
+.share-preview { margin: 6px 0; font-size: 0.86rem; color: var(--text-secondary); }
+
 /* ---------- Mobile ---------- */
 @media (max-width: 640px) {
   .container { padding: 14px 12px; }
@@ -342,6 +379,14 @@ code { background: var(--bg-secondary); padding: 1px 6px; border-radius: 6px; fo
   .btn-login { padding: 7px 10px; font-size: 0.78rem; }
   .user-chip { padding: 7px 10px; font-size: 0.8rem; }
   .user-chip > span:first-child, .chip-caret { display: none; }
+}
+@media (max-width: 640px) {
+  .wish-box { max-width: none; height: 94vh; }
+  .wish-head { padding: 16px 14px 6px; }
+  .wish-stats, .wish-tools { padding-left: 14px; padding-right: 14px; }
+  .wish-body { padding: 4px 14px 18px; }
+  .wish-grid { grid-template-columns: 1fr; padding: 10px; }
+  .wish-filters .format-select { max-width: none; width: 100%; }
 }
 @media (max-width: 380px) { .items-grid { grid-template-columns: 1fr; } }
 

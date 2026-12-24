@@ -322,9 +322,43 @@
     </div>
   </div>
 
+  <!-- VISIONNEUSE : manquants d'un ami / liste reçue -->
+  <div id="wish-modal" class="modal-backdrop">
+    <div class="modal-box wish-box" role="dialog" aria-labelledby="wish-title">
+      <div class="wish-head">
+        <div class="wish-head-text">
+          <h3 id="wish-title"></h3>
+          <p id="wish-sub" class="muted"></p>
+        </div>
+        <div class="wish-head-actions">
+          <button id="btn-wish-pdf" class="btn btn-ghost btn-sm" title="PDF de la liste affichée">📄 PDF</button>
+          <button id="btn-close-wish" class="btn btn-ghost btn-sm" aria-label="Fermer">✕</button>
+        </div>
+      </div>
+      <div id="wish-stats" class="wish-stats"></div>
+      <div class="wish-tools">
+        <div class="search-box">
+          <span class="search-icon" aria-hidden="true">🔍</span>
+          <input id="wish-search" class="input-field search-input" type="search" autocomplete="off" placeholder="Chercher dans cette liste…" />
+        </div>
+        <div class="wish-filters">
+          <div class="filter-chips">
+            <button class="chip active" data-wish-type="all">Tout</button>
+            <button class="chip" data-wish-type="game">Jeux</button>
+            <button class="chip" data-wish-type="console">Consoles</button>
+            <button class="chip" data-wish-type="collector">★ Collectors</button>
+            <button class="chip hidden" id="wish-own-chip" data-wish-own="1">🎁 Je l'ai</button>
+          </div>
+          <select id="wish-platform" class="select-field format-select" aria-label="Console ou plateforme"></select>
+        </div>
+      </div>
+      <div id="wish-body" class="wish-body"></div>
+    </div>
+  </div>
+
   <div id="toast" class="toast"></div>
 
-  <script src="js/boot-guard.js?v=11"></script>
-  <script type="module" src="js/app.js?v=11"></script>
+  <script src="js/boot-guard.js?v=12"></script>
+  <script type="module" src="js/app.js?v=12"></script>
 </body>
 </html>

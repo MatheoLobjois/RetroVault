@@ -105,6 +105,9 @@ La clé Firebase web n'est pas secrète : ce sont les règles Firestore ci-dessu
 - **Paires de jeux** : « Pokémon X et Y » est proposé en deux jeux séparés (X et Y), idem Rouge/Bleu, Soleil/Lune…
 - **Import** : `.txt` (format `=== PLATEFORME ===` + `[X]`), `.csv`, `.xlsx`/`.xls` (colonnes reconnues : titre, plateforme, statut, état, année, prix), `.json` (export RetroVault) ou simple liste d'un titre par ligne.
 
+## Voir les manquants d'un ami (et les listes reçues)
+Onglet **Amis** > **👀 Ses manquants** (ou **Voir les N éléments** dans un message reçu) ouvre une visionneuse faite pour les grosses listes : groupes par console (repliés quand la liste est longue), recherche instantanée, filtres Jeux / Consoles / Collectors, choix d'une console, pagination par groupe, étiquettes de format, et repérage 🎁 **« Tu l'as »** pour les jeux que tu possèdes déjà (idéal pour offrir ou échanger). Le bouton 📄 PDF exporte la liste affichée.
+
 ## Formats : Loose, En boîte, Complet
 Chaque jeu ou console peut avoir un **format** :
 - **Loose** : l'objet seul (cartouche, disque, console nue), sans boîte ;
@@ -132,8 +135,8 @@ Modèle de menaces et limites : voir `SECURITY.md`.
 **Clé RAWG historique** : l'ancienne clé (`56509a2b…`) est dans l'historique git public. Révoque-la sur rawg.io si elle est à toi, ou ignore-la si elle ne l'est pas : elle n'est plus utilisée.
 
 ## Si la page reste vide
-- Le badge **v11 ✓** à côté du logo confirme que le JavaScript a démarré. Sinon : Ctrl+Maj+R (rechargement forcé) ou navigation privée — GitHub Pages garde les fichiers en cache ~10 min. Une bannière rouge affiche l'erreur exacte.
-- Après chaque mise à jour, augmente le numéro `?v=11` (index.html et imports) pour forcer le rechargement.
+- Le badge **v12 ✓** à côté du logo confirme que le JavaScript a démarré. Sinon : Ctrl+Maj+R (rechargement forcé) ou navigation privée — GitHub Pages garde les fichiers en cache ~10 min. Une bannière rouge affiche l'erreur exacte.
+- Après chaque mise à jour, augmente le numéro `?v=12` (index.html et imports) pour forcer le rechargement.
 
 ## Stockage local bloqué
 Si ton navigateur bloque le stockage du site (navigation privée, « bloquer les cookies et données de sites »), l'app démarre quand même en **mémoire** avec un bandeau d'avertissement : les données ne sont pas conservées. Autorise le stockage pour le site, ou utilise un compte en ligne (Supabase).
