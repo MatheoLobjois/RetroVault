@@ -35,7 +35,7 @@ async function boot({ withIndexedDB = true, social = false, loggedOut = false } 
 test('e2e : parcours complet (recherche, ajout, import, panneau Données)', async () => {
   const w = await boot();
   const d = w.document;
-  assert.equal(d.getElementById('app-version').textContent, 'v12 ✓');
+  assert.equal(d.getElementById('app-version').textContent, 'v13 ✓');
   assert.ok(/Aucun élément/.test(d.getElementById('items-grid').innerHTML));
 
   const si = d.getElementById('search-input');
@@ -73,7 +73,7 @@ test('e2e : la vue « base de données » affiche contenu et source', async () =
 test("e2e : IndexedDB bloqué => l'app démarre quand même, avec avertissement", async () => {
   const w = await boot({ withIndexedDB: false });
   const d = w.document;
-  assert.equal(d.getElementById('app-version').textContent, 'v12 ✓');
+  assert.equal(d.getElementById('app-version').textContent, 'v13 ✓');
   assert.equal(w.__rvBooted, true);
   assert.ok(!d.getElementById('storage-warning').classList.contains('hidden'));
   d.getElementById('list-text-input').value = '[X] Tetris | Principal | PAL';
@@ -275,7 +275,11 @@ test('e2e : visionneuse — grosse liste d\'un ami (groupes, recherche, filtres,
   assert.equal(d.querySelectorAll('#wish-stats .wish-stat')[0].textContent.trim(), '301 au total');
   const groups = [...d.querySelectorAll('#wish-body .wish-group')];
   assert.equal(groups.length, 5, '4 plateformes + « Consoles »');
-  assert.match(groups[0].querySelector('summary').textContent, /Consoles/, 'les consoles en premier');
+  const sections = [...d.querySelectorAll('#wish-body .wish-section')];
+  assert.equal(sections.length, 2, 'deux blocs distincts : consoles et jeux');
+  assert.match(sections[0].textContent, /Consoles/);
+  assert.match(sections[1].textContent, /Jeux/);
+  assert.match(groups[0].querySelector('summary').textContent, /Nintendo/, 'les consoles sont rangées par constructeur');
   assert.ok(groups[0].open, 'le petit groupe « Consoles » est ouvert');
   assert.ok(groups.slice(1).every((g) => !g.open), 'liste longue : les autres groupes sont repliés pour garder une vue d\'ensemble');
   assert.equal(d.querySelectorAll('#wish-body .wish-card').length, 241, '4 groupes limités à 60 cartes + 1 console');
@@ -292,7 +296,7 @@ test('e2e : visionneuse — grosse liste d\'un ami (groupes, recherche, filtres,
   assert.equal(d.querySelectorAll('#wish-body .wish-card').length, 1);
   d.querySelector('[data-wish-type="all"]').click(); await wait(100);
   const sel = d.getElementById('wish-platform');
-  sel.value = 'Game Boy'; sel.dispatchEvent(new w.Event('change', { bubbles: true })); await wait(100);
+  sel.value = 'game:Game Boy'; sel.dispatchEvent(new w.Event('change', { bubbles: true })); await wait(100);
   assert.equal(d.querySelectorAll('#wish-body .wish-group').length, 1);
   assert.equal(d.querySelectorAll('#wish-body .wish-card').length, 60, 'pagination : 60 cartes d\'abord (sur 75)');
   d.querySelector('[data-wish-more]').click(); await wait(100);
@@ -320,5 +324,45 @@ test('e2e : une liste reçue s\'ouvre dans la visionneuse et se marque comme lue
   assert.match(d.getElementById('wish-title').textContent, /Reçu de @bob/);
   assert.match(d.getElementById('wish-body').textContent, /Pokémon Y/);
   assert.equal(w.__fakeState.inbox[0].read_at, 'now', 'marquée lue à l\'ouverture');
+  w.close();
+});
+
+test('e2e : collection séparée en « Consoles » et « Jeux », avec correction à la main', async () => {
+  const w = await boot();
+  const d = w.document;
+  d.getElementById('list-text-input').value = '=== GAME BOY ===\n[X] Tetris | PAL\n[X] Game Boy Color | PAL\n[ ] Zelda | PAL\n[ ] Game Boy Pocket | PAL';
+  d.getElementById('btn-parse-text').click(); await wait(500);
+
+  const heads = [...d.querySelectorAll('#items-grid .grid-section')];
+  assert.equal(heads.length, 2);
+  assert.match(heads[0].textContent, /Consoles/); assert.equal(heads[0].querySelector('b').textContent, '2');
+  assert.match(heads[1].textContent, /Jeux/); assert.equal(heads[1].querySelector('b').textContent, '2');
+  assert.ok(d.getElementById('items-grid').firstElementChild.classList.contains('console'), 'les consoles d\'abord');
+
+  // erreur de classement : on corrige à la main (Jeu -> Console)
+  const tetris = [...d.querySelectorAll('#items-grid .item-card')].find((c) => /Tetris/.test(c.textContent));
+  const sel = tetris.querySelector('select[data-action="category"]');
+  assert.equal(sel.value, 'game');
+  sel.value = 'console'; sel.dispatchEvent(new w.Event('change', { bubbles: true })); await wait(300);
+  assert.equal(d.querySelector('#items-grid .grid-section.console b').textContent, '3');
+  assert.equal(d.querySelector('#items-grid .grid-section.game b').textContent, '1');
+  w.close();
+});
+
+test('e2e : option d\'import « uniquement des jeux » puis reclassement automatique des consoles', async () => {
+  const w = await boot();
+  const d = w.document;
+  d.getElementById('import-type').value = 'game';
+  d.getElementById('list-text-input').value = '[ ] Famicom | Exclu Japon | Loose : 35 € | Complet : 80 € [ ] Nintendo Switch Sports | PAL [ ] Wii Mini | PAL';
+  d.getElementById('btn-parse-text').click(); await wait(500);
+  assert.equal(d.querySelectorAll('#items-grid .item-card').length, 3, '3 éléments sur une seule ligne');
+  assert.equal(d.querySelector('#items-grid .grid-section.console'), null, 'tout a été forcé en jeu');
+
+  d.getElementById('btn-reclassify').click(); await wait(500);
+  assert.equal(d.querySelector('#items-grid .grid-section.console b').textContent, '2', 'Famicom et Wii Mini repassent en consoles');
+  assert.equal(d.querySelector('#items-grid .grid-section.game b').textContent, '1', 'Nintendo Switch Sports reste un jeu');
+  assert.match(d.getElementById('toast').textContent, /2 élément/);
+  d.getElementById('btn-reclassify').click(); await wait(300);
+  assert.match(d.getElementById('toast').textContent, /Rien à corriger/);
   w.close();
 });

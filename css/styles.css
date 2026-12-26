@@ -191,10 +191,25 @@ code { background: var(--bg-secondary); padding: 1px 6px; border-radius: 6px; fo
 .card-format { margin-top: 2px; }
 
 .format-select { padding: 7px 10px; font-size: 0.82rem; width: 100%; }
+.region-tag { padding: 1px 9px; border-radius: 999px; font-size: 0.7rem; font-weight: 700; color: var(--text-secondary); background: rgba(148, 163, 184, 0.12); border: 1px solid var(--border); }
 .format-tag { padding: 1px 9px; border-radius: 999px; font-size: 0.7rem; font-weight: 800; border: 1px solid var(--border); }
 .fmt-loose { color: #cbd5e1; background: rgba(148, 163, 184, 0.15); }
 .fmt-boxed { color: #93c5fd; background: rgba(59, 130, 246, 0.15); border-color: rgba(59, 130, 246, 0.4); }
 .fmt-complete { color: var(--success); background: var(--success-soft); border-color: rgba(52, 211, 153, 0.4); }
+
+/* ---------- Séparation Consoles / Jeux ---------- */
+.grid-section, .wish-section {
+  grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; margin: 14px 0 2px; padding: 10px 16px;
+  border-radius: var(--radius-md); border-left: 4px solid var(--accent); font-weight: 800; font-size: 1.05rem;
+  background: linear-gradient(90deg, var(--accent-soft), transparent 70%);
+}
+.items-grid > .grid-section:first-child { margin-top: 0; }
+.grid-section.console, .wish-section.console { border-left-color: #818cf8; background: linear-gradient(90deg, rgba(129, 140, 248, 0.2), transparent 70%); }
+.grid-section.game, .wish-section.game { border-left-color: var(--success); background: linear-gradient(90deg, rgba(52, 211, 153, 0.16), transparent 70%); }
+.grid-section b, .wish-section b { margin-left: auto; background: rgba(255, 255, 255, 0.08); border-radius: 999px; padding: 0 11px; font-size: 0.82rem; }
+.wish-section { margin: 18px 0 4px; font-size: 1rem; }
+.wish-body > .wish-section:first-child { margin-top: 8px; }
+.card-format-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 
 /* ---------- Boutons ---------- */
 .btn {
@@ -367,6 +382,8 @@ code { background: var(--bg-secondary); padding: 1px 6px; border-radius: 6px; fo
   .card-body { padding: 11px; gap: 7px; }
   .card-title { font-size: 0.9rem; }
   .card-actions .btn { padding: 8px 6px; font-size: 0.78rem; }
+  .card-format-row { grid-template-columns: 1fr; }
+  .grid-section, .wish-section { font-size: 0.98rem; padding: 9px 12px; }
   .brand-sub { display: none; }
   .modal-backdrop { align-items: flex-end; padding: 0; }
   .modal-box { max-width: none; border-radius: var(--radius-xl) var(--radius-xl) 0 0; max-height: 94vh; animation: slide 0.25s ease; padding-bottom: calc(22px + env(safe-area-inset-bottom, 0px)); }

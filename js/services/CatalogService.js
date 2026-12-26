@@ -45,9 +45,9 @@ export class CatalogService {
     const p = String(text).toLowerCase();
     if (/sony|playstation|\bpsp\b|\bps[1-5]\b|vita/.test(p)) return 'Sony';
     if (/microsoft|xbox/.test(p)) return 'Microsoft';
-    if (/sega|mega drive|genesis|dreamcast|saturn|master system|game gear|sonic/.test(p)) return 'Sega';
+    if (/sega|mega drive|genesis|dreamcast|saturn|master system|game gear|\bsonic\b/.test(p)) return 'Sega';
     if (/atari|lynx|jaguar/.test(p)) return 'Atari';
-    if (/nintendo|game boy|\bsnes\b|\bnes\b|\bwii\b|switch|\bn64\b|\b3?ds\b|gamecube|pokémon|pokemon|zelda|mario|famicom/.test(p)) return 'Nintendo';
+    if (/nintendo|game boy|\bsnes\b|\bnes\b|\bwii\b|switch|\bn64\b|\b3?ds\b|gamecube|pokémon|pokemon|zelda|mario|famicom|ique player|panasonic q|virtual boy|wii u|dsi/.test(p)) return 'Nintendo';
     return 'Autre';
   }
 

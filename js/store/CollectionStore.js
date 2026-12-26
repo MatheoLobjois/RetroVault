@@ -1,4 +1,5 @@
-import { FORMAT_KEYS } from '../formats.js?v=12';
+import { FORMAT_KEYS } from '../formats.js?v=13';
+import { isHardwareTitle, cleanHardwareName } from '../hardware.js?v=13';
 
 /**
  * CollectionStore - Relie la base interne `catalog_db` (seed + cache RAWG.io)
@@ -152,6 +153,50 @@ export class CollectionStore {
     this.state.userEntries = await this.storage.getUserEntries(this.state.activeUser.id);
     this.state.searchSuggestions = this.state.searchSuggestions.filter((s) => s.id !== catalogItem.id);
     this.#notify();
+  }
+
+  /** Change à la main « console » / « jeu » (la fiche est resynchronisée en ligne, donc chez tes amis aussi). */
+  async setCategory(itemId, category) {
+    if (!['game', 'console'].includes(category)) return;
+    const cat = this.state.catalog.find((c) => c.id === itemId);
+    const entry = this.state.userEntries.find((e) => e.itemId === itemId);
+    if (!cat || !entry || cat.category === category) return;
+    await this.storage.saveCatalogItem({ ...cat, category });
+    await this.storage.saveUserEntry({ ...entry, updatedAt: new Date().toISOString() }); // déclenche la synchro avec la fiche à jour
+    this.state.catalog = await this.storage.getCatalog();
+    this.state.userEntries = await this.storage.getUserEntries(this.state.activeUser.id);
+    this.#notify();
+  }
+
+  /** Reclasse en « console » les éléments déjà importés qui sont clairement du matériel. Renvoie le nombre corrigé. */
+  async autoClassify() {
+    const merged = this.getMergedCollection();
+    const sections = new Map();
+    for (const i of merged) {
+      const s = sections.get(i.platform || '') || { n: 0, hw: 0 };
+      s.n += 1;
+      if (isHardwareTitle(i.title)) s.hw += 1;
+      sections.set(i.platform || '', s);
+    }
+    let changed = 0;
+    for (const item of merged) {
+      if (item.category === 'console') continue;
+      const s = sections.get(item.platform || '');
+      const hardware = isHardwareTitle(item.title) || /\bconsoles?\b/i.test(item.platform || '') || (s.n >= 3 && s.hw / s.n >= 0.85);
+      if (!hardware) continue;
+      const cat = this.state.catalog.find((c) => c.id === item.id);
+      const entry = this.state.userEntries.find((e) => e.itemId === item.itemId);
+      if (!cat || !entry) continue;
+      await this.storage.saveCatalogItem({ ...cat, category: 'console', platform: cleanHardwareName(cat.title) || cat.platform });
+      await this.storage.saveUserEntry({ ...entry, updatedAt: new Date().toISOString() });
+      changed += 1;
+    }
+    if (changed) {
+      this.state.catalog = await this.storage.getCatalog();
+      this.state.userEntries = await this.storage.getUserEntries(this.state.activeUser.id);
+      this.#notify();
+    }
+    return changed;
   }
 
   async setFormat(itemId, format) {

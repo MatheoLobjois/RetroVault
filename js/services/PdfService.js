@@ -1,7 +1,7 @@
 /**
  * PdfService - PDF de la liste des manquants : nom du jeu + console (jsPDF chargé à la demande).
  */
-import { FORMATS, FORMAT_HELP } from '../formats.js?v=12';
+import { FORMATS, FORMAT_HELP } from '../formats.js?v=13';
 
 const JSPDF_URL = 'https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js';
 const JSPDF_SRI = 'sha384-qovJwSBbRDPP5cEjCp8S0UP66wrvnjaa60XMOGzTNanrThcrGfXfnZkvgY8N1KT3';
@@ -55,12 +55,27 @@ export class PdfService {
     doc.text(c(`Format recherché : ${FORMAT_HELP}`), left, y);
     doc.setFontSize(10); doc.setTextColor(0); y += 9;
 
-    for (const [name, list] of PdfService.group(items)) {
+    const groups = PdfService.group(items);
+    const totalConsoles = groups.filter(([n]) => n === 'Consoles').reduce((n, [, l]) => n + l.length, 0);
+    const totalGames = items.length - totalConsoles;
+    let currentBlock = '';
+    for (const [name, list] of groups) {
+      const block = name === 'Consoles' ? 'CONSOLES' : 'JEUX';
+      if (block !== currentBlock) {
+        currentBlock = block;
+        if (y > 250) { doc.addPage(); y = 20; }
+        doc.setFillColor(30, 41, 59); doc.rect(left, y - 5.5, 180, 9, 'F');
+        doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(12);
+        doc.text(c(`${block} (${block === 'CONSOLES' ? totalConsoles : totalGames})`), left + 3, y + 0.8);
+        doc.setTextColor(0); y += 11;
+      }
       if (y > 262) { doc.addPage(); y = 20; }
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(12);
-      doc.text(c(`${name} (${list.length})`), left, y);
-      doc.setDrawColor(180); doc.line(left, y + 1.8, 195, y + 1.8);
-      y += 8;
+      if (name !== 'Consoles') {
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(11);
+        doc.text(c(`${name} (${list.length})`), left, y);
+        doc.setDrawColor(180); doc.line(left, y + 1.8, 195, y + 1.8);
+        y += 8;
+      }
       doc.setFont('helvetica', 'normal'); doc.setFontSize(10.5);
       for (const it of list) {
         const label = `${it.title}${it.year ? ` (${it.year})` : ''}${FORMATS[it.format] ? ` - ${FORMATS[it.format]}` : ''}${it.isCollector ? ' [Collector]' : ''}`;

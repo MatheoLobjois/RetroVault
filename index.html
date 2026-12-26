@@ -133,6 +133,14 @@
       <div class="panel-card">
         <h3>Importer une liste structurée (.txt / texte collé)</h3>
         <p>Lit les sections <code>=== CONSOLE / PLATEFORME ===</code>, les cases <code>[X]</code> (possédé) et <code>[ ]</code> (manquant) pour jeux, consoles et collectors.</p>
+        <div class="form-group" style="max-width:380px;">
+          <label for="import-type">Ce que contient la liste</label>
+          <select id="import-type" class="select-field">
+            <option value="auto">Détection automatique (recommandé)</option>
+            <option value="console">Uniquement des consoles</option>
+            <option value="game">Uniquement des jeux</option>
+          </select>
+        </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
           <label class="btn btn-ghost" style="cursor:pointer;">
             📄 Charger un fichier (.txt, .csv, .xlsx, .json)
@@ -141,6 +149,12 @@
           <button id="btn-parse-text" class="btn btn-primary">Importer la liste collée</button>
         </div>
         <textarea id="list-text-input" class="textarea-field" placeholder="=== GAME BOY ===&#10;[X] Pokémon Rouge | Principal | PAL | Loose : 25 € – 45 € | Complet : 100 € – 220 €&#10;[ ] Pokémon Bleu | Principal | PAL | Loose : 25 € – 45 € | Complet : 100 € – 220 €"></textarea>
+      </div>
+
+      <div class="panel-card">
+        <h3>🕹️ Console ou jeu ?</h3>
+        <p>Chaque carte a un sélecteur <strong>Jeu / Console</strong> pour corriger à la main. Si tu as déjà importé une liste et que des consoles sont rangées parmi les jeux, ce bouton les reclasse automatiquement (sans toucher à ce que tu as réglé à la main).</p>
+        <button id="btn-reclassify" class="btn btn-ghost">🔧 Corriger le classement console / jeu</button>
       </div>
 
       <div class="panel-card">
@@ -358,7 +372,7 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="js/boot-guard.js?v=12"></script>
-  <script type="module" src="js/app.js?v=12"></script>
+  <script src="js/boot-guard.js?v=13"></script>
+  <script type="module" src="js/app.js?v=13"></script>
 </body>
 </html>

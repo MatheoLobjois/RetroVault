@@ -6,8 +6,8 @@
  * Conçu pour beaucoup d'utilisateurs simultanés : la synchro ne télécharge jamais toute la collection à chaque tour.
  * Un tour = 1 appel RPC minuscule (empreinte). Si l'empreinte change, on ne relit que les lignes modifiées.
  */
-import { SUPABASE_CONFIG } from '../config.js?v=12';
-import { SYMBOLS, MAX_LENGTH } from '../passwordPolicy.js?v=12';
+import { SUPABASE_CONFIG } from '../config.js?v=13';
+import { SYMBOLS, MAX_LENGTH } from '../passwordPolicy.js?v=13';
 
 const SB_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/+esm';
 const POLL_MS = 20000;

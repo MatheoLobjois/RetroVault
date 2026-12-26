@@ -11,6 +11,7 @@ import { SupabaseCloudService, normalizeSupabaseUrl } from '../js/services/Supab
 import { PdfService } from '../js/services/PdfService.js';
 import { StorageService } from '../js/services/StorageService.js';
 import { ScannerService } from '../js/services/ScannerService.js';
+import { isHardwareTitle, cleanHardwareName } from '../js/hardware.js';
 
 /* ---------- Import de collections ---------- */
 test('import : format RetroVault, catégories fiables', () => {
@@ -153,6 +154,8 @@ test('PDF : manquants groupés par console, accents conservés', async () => {
   const raw = Buffer.from(doc.output('arraybuffer')).toString('latin1');
   assert.ok(raw.includes('Pok\xe9mon X'));
   assert.ok(raw.includes('Complet'), 'le format recherché figure dans le PDF');
+  assert.ok(raw.includes('CONSOLES') && raw.includes('JEUX'), 'deux blocs bien séparés dans le PDF');
+  assert.ok(raw.indexOf('CONSOLES') < raw.indexOf('JEUX'), 'consoles d\'abord');
   assert.equal(PdfService.clean('œuvre ’test’ 日本'), "oeuvre 'test' ??");
 });
 
@@ -225,4 +228,47 @@ test('Supabase : l\'URL du projet est nettoyée (/rest/v1/ ou / collé par erreu
   assert.equal(normalizeSupabaseUrl('https://czux.supabase.co'), 'https://czux.supabase.co');
   assert.equal(normalizeSupabaseUrl('pas une url'), '');
   assert.equal(normalizeSupabaseUrl(''), '');
+});
+
+/* ---------- Console ou jeu ---------- */
+test('matériel : les consoles et leurs variantes sont reconnues, pas les jeux qui portent le même nom', () => {
+  for (const t of ['Game Boy (DMG-01)', 'Nintendo Wii (RVL-001 - rétro GameCube)', 'NES Top-Loader (NES-101)', 'Super Famicom Jr.', 'SNES Jr. (SNS-101)',
+    'Nintendo 64DD', 'Panasonic Q (GameCube + DVD)', 'iQue Player', 'Nintendo Switch (V1 / V2)', 'Nintendo Switch 2', 'New Nintendo 2DS XL',
+    'Game Boy Advance SP (AGS-001)', 'Nintendo DS (Tank)', 'PlayStation 2 Slim', 'Xbox Series X', 'Mega Drive II', 'Atari 2600']) {
+    assert.equal(isHardwareTitle(t), true, t);
+  }
+  for (const t of ['Nintendo Switch Sports', 'Wii Sports', 'Game Boy Camera', 'Nintendo Land', 'Advance Wars', 'Tetris', 'Pokémon Rouge', 'Super Mario Land', 'Zelda']) {
+    assert.equal(isHardwareTitle(t), false, t);
+  }
+  assert.equal(cleanHardwareName('Nintendo Wii Mini (RVL-201)'), 'Nintendo Wii Mini');
+});
+
+test('import : ta liste de consoles (éléments collés sur la même ligne, format Titre | Région | Loose | Complet)', () => {
+  const r = P.parseAny(readFileSync('tests/fixtures/liste-consoles.txt', 'utf8'));
+  assert.equal(r.length, 40, 'les 40 éléments sont lus, même s\'il y en a plusieurs par ligne');
+  assert.ok(r.every((x) => x.catalogItem.category === 'console'), 'tout est classé en console');
+  assert.ok(r.every((x) => x.catalogItem.brand === 'Nintendo'), 'marque Nintendo partout (Panasonic Q et iQue compris)');
+  assert.ok(r.every((x) => x.entry.status === 'missing'));
+  const famicom = r[0];
+  assert.equal(famicom.catalogItem.title, 'Famicom (AV / HVC-001)');
+  assert.equal(famicom.catalogItem.platform, 'Famicom');
+  assert.equal(famicom.entry.condition, 'Exclu Japon', 'la région n\'est plus prise pour un type');
+  assert.equal(famicom.entry.priceLoose, '35 € – 60 €');
+  assert.equal(famicom.entry.priceComplete, '80 € – 150 €');
+  const n64dd = r.find((x) => x.catalogItem.title === 'Nintendo 64DD');
+  assert.equal(n64dd.entry.priceComplete, '1 200 € – 1 900 €');
+  assert.equal(r.find((x) => x.catalogItem.title.startsWith('Game Boy (DMG')).catalogItem.category, 'console', 'une parenthèse ne fait plus passer une console pour un jeu');
+});
+
+test('import : option « consoles / jeux » et détection par section', () => {
+  assert.equal(P.parseAny('[ ] Game Boy | PAL', '', { category: 'game' })[0].catalogItem.category, 'game');
+  assert.equal(P.parseAny('[ ] Tetris | PAL', '', { category: 'console' })[0].catalogItem.category, 'console');
+  const mixed = P.parseAny('=== GAME BOY ===\n[ ] Tetris | PAL\n[ ] Game Boy Color | PAL\n[ ] Zelda | PAL\n[ ] Game Boy Pocket | PAL').map((x) => x.catalogItem.category);
+  assert.deepEqual(mixed, ['game', 'console', 'game', 'console'], 'section mélangée : décision élément par élément');
+  const allHw = P.parseAny('=== MATÉRIEL ===\n[ ] Game Boy | PAL\n[ ] Une machine rare | PAL\n[ ] Game Boy Color | PAL\n[ ] Game Boy Pocket | PAL').map((x) => x.catalogItem.category);
+  assert.deepEqual(allHw, ['console', 'console', 'console', 'console'], 'section presque entièrement composée de matériel');
+  const legacy = P.parseAny('[X] Pokémon Rouge | Principal | PAL | Loose : 25 € | Complet : 100 €')[0];
+  assert.equal(legacy.entry.condition, 'PAL');
+  assert.equal(legacy.entry.priceLoose, '25 €');
+  assert.equal(legacy.catalogItem.category, 'game');
 });

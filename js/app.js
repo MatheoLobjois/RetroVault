@@ -1,16 +1,16 @@
 /**
  * App - Contrôleur principal (BD interne + RAWG.io direct + Multi-utilisateur)
  */
-import { StorageService } from './services/StorageService.js?v=12';
-import { AuthService } from './services/AuthService.js?v=12';
-import { CatalogService } from './services/CatalogService.js?v=12';
-import { ScannerService } from './services/ScannerService.js?v=12';
-import { createCloud } from './services/CloudService.js?v=12';
-import { PdfService } from './services/PdfService.js?v=12';
-import { checkPassword, passwordHint } from './passwordPolicy.js?v=12';
-import { FORMATS, FORMAT_KEYS, FORMAT_HELP, stripPriceLabel } from './formats.js?v=12';
-import { CollectionParserService } from './services/CollectionParserService.js?v=12';
-import { CollectionStore } from './store/CollectionStore.js?v=12';
+import { StorageService } from './services/StorageService.js?v=13';
+import { AuthService } from './services/AuthService.js?v=13';
+import { CatalogService } from './services/CatalogService.js?v=13';
+import { ScannerService } from './services/ScannerService.js?v=13';
+import { createCloud } from './services/CloudService.js?v=13';
+import { PdfService } from './services/PdfService.js?v=13';
+import { checkPassword, passwordHint } from './passwordPolicy.js?v=13';
+import { FORMATS, FORMAT_KEYS, FORMAT_HELP, stripPriceLabel } from './formats.js?v=13';
+import { CollectionParserService } from './services/CollectionParserService.js?v=13';
+import { CollectionStore } from './store/CollectionStore.js?v=13';
 
 const storage = new StorageService();
 const auth = new AuthService(storage);
@@ -42,6 +42,27 @@ function showToast(msg) {
 
 const SAFE_IMAGE = /^(https:\/\/(commons|upload)\.wikimedia\.org\/|https:\/\/media\.rawg\.io\/|data:image\/(jpeg|png|webp);base64,)/;
 const safeImage = (u) => (typeof u === 'string' && SAFE_IMAGE.test(u) ? u : '');
+
+const BRAND_ORDER = ['Nintendo', 'Sega', 'Sony', 'Microsoft', 'Atari', 'Autre'];
+
+/** Range en deux blocs bien distincts : 🕹️ Consoles (par constructeur et année), puis 🎮 Jeux (par plateforme). */
+function appendSections(grid, items, mode) {
+  const byTitle = (a, b) => a.title.localeCompare(b.title, 'fr', { numeric: true });
+  const consoles = items.filter((i) => i.category === 'console').sort((a, b) =>
+    (BRAND_ORDER.indexOf(a.brand) - BRAND_ORDER.indexOf(b.brand)) || ((a.year || 9999) - (b.year || 9999)) || byTitle(a, b));
+  const games = items.filter((i) => i.category !== 'console').sort((a, b) =>
+    String(a.platform || '').localeCompare(String(b.platform || ''), 'fr', { numeric: true }) || byTitle(a, b));
+  const block = (kind, label, list) => {
+    if (!list.length) return;
+    const head = document.createElement('div');
+    head.className = `grid-section ${kind}`;
+    head.innerHTML = `<span>${label}</span><b>${list.length}</b>`;
+    grid.appendChild(head);
+    list.forEach((item) => grid.appendChild(renderCard(item, mode)));
+  };
+  block('console', '🕹️ Consoles', consoles);
+  block('game', '🎮 Jeux', games);
+}
 
 function renderCard(item, mode = 'collection') {
   const card = document.createElement('article');
@@ -75,9 +96,14 @@ function renderCard(item, mode = 'collection') {
     formatRow = `<div class="card-format"><select class="select-field format-select" data-add-format aria-label="Format" title="${escapeHTML(FORMAT_HELP)}">${formatOptions('', 'Format ?')}</select></div>`;
   } else if (mode === 'collection') {
     const owned = item.status === 'owned';
-    formatRow = `<div class="card-format"><select class="select-field format-select" data-action="format" data-id="${escapeHTML(item.itemId)}" aria-label="Format"
+    const isConsole = item.category === 'console';
+    formatRow = `<div class="card-format card-format-row">
+      <select class="select-field format-select" data-action="category" data-id="${escapeHTML(item.itemId)}" aria-label="Console ou jeu" title="Console ou jeu ? Tu peux corriger à la main">
+        <option value="game"${isConsole ? '' : ' selected'}>🎮 Jeu</option><option value="console"${isConsole ? ' selected' : ''}>🕹️ Console</option></select>
+      <select class="select-field format-select" data-action="format" data-id="${escapeHTML(item.itemId)}" aria-label="Format"
       title="${owned ? 'Format que tu possèdes' : 'Format que tu recherches'}">${formatOptions(item.format, owned ? 'Format ?' : 'Peu importe')}</select></div>`;
   }
+  const region = item.condition && !['Possédé', 'Manquant'].includes(item.condition) ? item.condition : '';
   const formatTag = item.format ? `<span class="format-tag fmt-${escapeHTML(item.format)}">${escapeHTML(FORMATS[item.format] || '')}</span>` : '';
 
   let actionButtons = '';
@@ -106,9 +132,9 @@ function renderCard(item, mode = 'collection') {
     <div class="card-body">
       <h4 class="card-title">${escapeHTML(item.title)}</h4>
       <div class="card-meta">
-        <span>${escapeHTML(item.platform || 'Rétro')}</span>
-        ${item.year ? `<span>• ${escapeHTML(item.year)}</span>` : ''}
-        ${!item.priceLoose && item.condition ? `<span>• ${escapeHTML(item.condition)}</span>` : ''}
+        ${item.category === 'console' ? '' : `<span>${escapeHTML(item.platform || 'Rétro')}</span>`}
+        ${item.year ? `<span>${item.category === 'console' ? '' : '• '}${escapeHTML(item.year)}</span>` : ''}
+        ${region ? `<span class="region-tag">${escapeHTML(region)}</span>` : ''}
         ${formatTag}
       </div>
       ${priceBlock}
@@ -202,7 +228,7 @@ function renderExplore(state, merged) {
           <p>Aucun résultat avec ces filtres ou cette recherche. Regarde les suggestions du catalogue ci-dessous, ou réinitialise les filtres.</p>
           <div class="empty-actions"><button class="btn btn-ghost" data-empty="reset">↺ Réinitialiser les filtres</button></div></div>`;
   } else {
-    filtered.forEach((item) => grid.appendChild(renderCard(item, 'collection')));
+    appendSections(grid, filtered, 'collection');
   }
 
   const catalogSection = document.getElementById('catalog-section');
@@ -213,7 +239,7 @@ function renderExplore(state, merged) {
     catalogGrid.innerHTML = state.loadingSearch && state.searchSuggestions.length === 0
       ? '<p style="color:var(--text-secondary)">Recherche en cours...</p>'
       : '';
-    state.searchSuggestions.forEach((item) => catalogGrid.appendChild(renderCard(item, 'catalog')));
+    appendSections(catalogGrid, state.searchSuggestions, 'catalog');
   } else {
     catalogSection.classList.add('hidden');
   }
@@ -245,6 +271,8 @@ function closeScanModal() {
   scanToken += 1; // abandonne toute analyse en cours
   document.getElementById('scan-modal').classList.remove('open');
 }
+
+const importOptions = () => ({ category: document.getElementById('import-type').value });
 
 function bindEvents() {
   document.querySelectorAll('.nav-item').forEach((btn) => {
@@ -330,6 +358,11 @@ function bindEvents() {
     else if (cta.dataset.empty === 'reset') store.resetFilters();
   });
   document.getElementById('items-grid').addEventListener('change', async (e) => {
+    const cat = e.target.closest('select[data-action="category"]');
+    if (cat) {
+      await store.setCategory(cat.dataset.id, cat.value);
+      return showToast(cat.value === 'console' ? 'Classé en console 🕹️' : 'Classé en jeu 🎮');
+    }
     const sel = e.target.closest('select[data-action="format"]');
     if (!sel) return;
     await store.setFormat(sel.dataset.id, sel.value);
@@ -359,10 +392,10 @@ function bindEvents() {
       let parsed;
       if (/\.xlsx?$/i.test(file.name)) {
         const sheets = await ScannerService.readSpreadsheet(file);
-        parsed = sheets.flatMap(({ name, csv }) => CollectionParserService.parseAny(csv, name));
+        parsed = sheets.flatMap(({ name, csv }) => CollectionParserService.parseAny(csv, name, importOptions()));
       } else {
         const text = await file.text();
-        parsed = CollectionParserService.parseAny(text);
+        parsed = CollectionParserService.parseAny(text, '', importOptions());
       }
       if (!parsed.length) return showToast('Aucun élément reconnu dans ce fichier.');
       await store.importParsedList(parsed);
@@ -377,7 +410,7 @@ function bindEvents() {
 
   document.getElementById('btn-parse-text').addEventListener('click', async () => {
     const raw = document.getElementById('list-text-input').value;
-    const parsed = CollectionParserService.parseAny(raw);
+    const parsed = CollectionParserService.parseAny(raw, '', importOptions());
     if (parsed.length === 0) {
       showToast('Aucune ligne [ ] ou [X] détectée.');
       return;
@@ -385,6 +418,11 @@ function bindEvents() {
     await store.importParsedList(parsed);
     store.setTab('explore');
     showToast(`${parsed.length} éléments importés pour ${store.state.activeUser.name} !`);
+  });
+
+  document.getElementById('btn-reclassify').addEventListener('click', async () => {
+    const n = await store.autoClassify();
+    showToast(n ? `${n} élément(s) reclassé(s) en console 🕹️` : 'Rien à corriger : le classement est déjà bon.');
   });
 
   document.getElementById('btn-export-pdf').addEventListener('click', async () => {
@@ -703,7 +741,14 @@ function openWishViewer({ title, subtitle = '', owner = '', items }) {
   document.getElementById('wish-body').scrollTop = 0;
 }
 
-const wishGroup = (i) => (i.category === 'console' ? 'Consoles' : i.platform || 'Autre plateforme');
+/** Clé de groupe : « console:Nintendo » (consoles par constructeur) ou « game:Game Boy » (jeux par plateforme). */
+const wishGroup = (i) => (i.category === 'console' ? `console:${i.brand || 'Autre'}` : `game:${i.platform || 'Autre plateforme'}`);
+const wishLabel = (key) => key.slice(key.indexOf(':') + 1);
+const wishKeySort = (a, b) => {
+  const [ka, kb] = [wishLabel(a), wishLabel(b)];
+  if (a.startsWith('console:') && b.startsWith('console:')) return (BRAND_ORDER.indexOf(ka) - BRAND_ORDER.indexOf(kb)) || ka.localeCompare(kb, 'fr');
+  return ka.localeCompare(kb, 'fr', { numeric: true });
+};
 
 function wishFiltered(w) {
   const q = wishNorm(w.q);
@@ -748,10 +793,13 @@ function renderWish() {
 
   const counts = new Map();
   for (const i of all) counts.set(wishGroup(i), (counts.get(wishGroup(i)) || 0) + 1);
-  const names = [...counts.keys()].sort((a, b) => (a === 'Consoles' ? -1 : b === 'Consoles' ? 1 : a.localeCompare(b, 'fr')));
-  const select = document.getElementById('wish-platform');
-  select.innerHTML = `<option value="all">Toutes les consoles (${names.length})</option>`
-    + names.map((n) => `<option value="${clip(n, 60)}"${n === w.platform ? ' selected' : ''}>${clip(n, 60)} (${counts.get(n)})</option>`).join('');
+  const keys = [...counts.keys()].sort(wishKeySort);
+  const option = (k) => `<option value="${clip(k, 80)}"${k === w.platform ? ' selected' : ''}>${clip(wishLabel(k), 60)} (${counts.get(k)})</option>`;
+  const consoleKeys = keys.filter((k) => k.startsWith('console:'));
+  const gameKeys = keys.filter((k) => k.startsWith('game:'));
+  document.getElementById('wish-platform').innerHTML = '<option value="all">Toutes les consoles et plateformes</option>'
+    + (consoleKeys.length ? `<optgroup label="🕹️ Consoles">${consoleKeys.map(option).join('')}</optgroup>` : '')
+    + (gameKeys.length ? `<optgroup label="🎮 Jeux">${gameKeys.map(option).join('')}</optgroup>` : '');
 
   const filtered = wishFiltered(w);
   const groups = new Map();
@@ -766,16 +814,23 @@ function renderWish() {
       <div class="empty-actions"><button class="btn btn-ghost" data-wish-reset="1">↺ Réinitialiser</button></div></div>`;
     return;
   }
-  const autoOpen = filtered.length <= 80 || w.q || w.type !== 'all' || w.own || w.platform !== 'all';
-  body.innerHTML = [...groups.keys()].sort((a, b) => (a === 'Consoles' ? -1 : b === 'Consoles' ? 1 : a.localeCompare(b, 'fr'))).map((name) => {
-    const list = groups.get(name).sort((a, b) => a.title.localeCompare(b.title, 'fr', { numeric: true }));
-    const limit = w.limits[name] || WISH_PAGE;
-    return `<details class="wish-group" data-group="${clip(name, 60)}"${autoOpen || w.open.has(name) || (name === 'Consoles' && list.length <= 12) ? ' open' : ''}>
-      <summary><span>${clip(name, 60)}</span><b>${list.length}</b></summary>
-      <div class="wish-grid">${list.slice(0, limit).map(wishCard).join('')}</div>
-      ${list.length > limit ? `<button class="btn btn-ghost btn-sm wish-more" data-wish-more="${clip(name, 60)}">Afficher plus (${list.length - limit})</button>` : ''}
-    </details>`;
-  }).join('');
+  const filtering = Boolean(w.q || w.type !== 'all' || w.own || w.platform !== 'all');
+  const section = (kind, label) => {
+    const names = [...groups.keys()].filter((k) => k.startsWith(`${kind}:`)).sort(wishKeySort);
+    if (!names.length) return '';
+    const total = names.reduce((n, k) => n + groups.get(k).length, 0);
+    const autoOpen = filtering || filtered.length <= 80 || (kind === 'console' && total <= 40);
+    return `<h4 class="wish-section ${kind}"><span>${label}</span><b>${total}</b></h4>` + names.map((name) => {
+      const list = groups.get(name).sort((a, b) => a.title.localeCompare(b.title, 'fr', { numeric: true }));
+      const limit = w.limits[name] || WISH_PAGE;
+      return `<details class="wish-group" data-group="${clip(name, 80)}"${autoOpen || w.open.has(name) ? ' open' : ''}>
+        <summary><span>${clip(wishLabel(name), 60)}</span><b>${list.length}</b></summary>
+        <div class="wish-grid">${list.slice(0, limit).map(wishCard).join('')}</div>
+        ${list.length > limit ? `<button class="btn btn-ghost btn-sm wish-more" data-wish-more="${clip(name, 80)}">Afficher plus (${list.length - limit})</button>` : ''}
+      </details>`;
+    }).join('');
+  };
+  body.innerHTML = section('console', '🕹️ Consoles') + section('game', '🎮 Jeux');
 }
 
 function bindWishViewer() {
@@ -1002,7 +1057,7 @@ async function initCloudInBackground() {
     bindFriends();
     bindWishViewer();
     await store.init();
-    document.getElementById('app-version').textContent = 'v12 ✓';
+    document.getElementById('app-version').textContent = 'v13 ✓';
     window.__rvBooted = true;
     if (storage.fallbackReason) showStorageWarning(storage.fallbackReason);
     initCloudInBackground(); // en arrière-plan : n'empêche jamais l'affichage
