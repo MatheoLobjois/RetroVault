@@ -296,6 +296,22 @@ code { background: var(--bg-secondary); padding: 1px 6px; border-radius: 6px; fo
 .scan-search { display: flex; gap: 8px; margin-bottom: 16px; }
 .scan-search .input-field { flex: 1; min-width: 0; }
 
+/* ---------- Boutons à choix (statut, format, type) ---------- */
+.seg { display: flex; gap: 6px; background: var(--bg-secondary); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 4px; }
+.seg-btn { flex: 1; border: none; border-radius: 9px; padding: 10px 8px; background: transparent; color: var(--text-secondary); font: inherit; font-weight: 700; font-size: 0.86rem; cursor: pointer; transition: all 0.15s; }
+.seg-btn:hover { color: var(--text-primary); }
+.seg-btn.active { background: linear-gradient(135deg, var(--accent), #9a6bff); color: #fff; box-shadow: 0 4px 14px rgba(124, 108, 255, 0.35); }
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.form-actions { display: grid; gap: 8px; }
+
+/* ---------- Reconnaissance visuelle ---------- */
+.vision-toggle { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; margin-bottom: 8px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-secondary); cursor: pointer; }
+.vision-toggle input { margin-top: 4px; width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
+.vision-toggle small { display: block; color: var(--text-muted); font-size: 0.78rem; margin-top: 2px; }
+.vision-status { font-size: 0.84rem; color: var(--text-secondary); margin: 0 0 12px; }
+.cand-src { display: inline-flex; gap: 4px; margin-left: 6px; }
+.cand-src i { font-style: normal; font-size: 0.66rem; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: rgba(148, 163, 184, 0.15); color: var(--text-secondary); }
+
 /* ---------- Navigation flottante ---------- */
 .bottom-nav {
   position: fixed; left: 50%; transform: translateX(-50%);

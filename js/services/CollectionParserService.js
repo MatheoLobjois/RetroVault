@@ -7,9 +7,9 @@
  * Console ou jeu : détecté automatiquement (nom du matériel, section « consoles », section entièrement composée de
  * matériel) ou imposé via options.category = 'console' | 'game'.
  */
-import { CatalogService } from './CatalogService.js?v=13';
-import { parseFormat, splitFormatTag } from '../formats.js?v=13';
-import { isHardwareTitle, cleanHardwareName } from '../hardware.js?v=13';
+import { CatalogService } from './CatalogService.js?v=14';
+import { parseFormat, splitFormatTag } from '../formats.js?v=14';
+import { isHardwareTitle, cleanHardwareName } from '../hardware.js?v=14';
 
 const COLLECTOR = /collector|limited|limitée|édition (spéciale|limitée|collector)|special edition|steelbook|anniversar|gold edition|pikachu/i;
 const OWNED = /^(x|oui|yes|y|1|true|vrai|poss[ée]d[ée]s?|owned|j'ai|have)$/i;

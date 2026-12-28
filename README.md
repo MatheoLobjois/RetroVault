@@ -100,10 +100,23 @@ service cloud.firestore {
 La clé Firebase web n'est pas secrète : ce sont les règles Firestore ci-dessus qui protègent les données (chacun ne lit que sa collection).
 
 ## Photo, import
-- **Photo** : bouton 📸 (ou « Prendre une photo »/« Galerie »). L'image est nettoyée (niveaux de gris, contraste), le texte est lu dans le navigateur (Tesseract.js, ~10 Mo au premier usage), puis RetroVault cherche dans ton catalogue local et sur Wikidata et classe les résultats (fautes de lecture tolérées). Le meilleur résultat pré-remplit la fiche ; tu peux choisir un autre résultat, chercher par nom, corriger n'importe quel champ (nom, plateforme, année, format, J'ai/Manquant…), puis **Ajouter à la collection**. La lecture marche surtout sur du texte net (titre sur la jaquette, étiquette), pas sur les logos très stylisés ou en cas de reflets.
+- **Photo** : voir « Reconnaissance d'image » ci-dessous.
 - **PDF des manquants** : onglet Sauvegarde > « PDF des manquants » (nom du jeu, console, cases à cocher, regroupé par console).
 - **Paires de jeux** : « Pokémon X et Y » est proposé en deux jeux séparés (X et Y), idem Rouge/Bleu, Soleil/Lune…
 - **Import** : `.txt` (format `=== PLATEFORME ===` + `[X]`), `.csv`, `.xlsx`/`.xls` (colonnes reconnues : titre, plateforme, statut, état, année, prix), `.json` (export RetroVault) ou simple liste d'un titre par ligne.
+
+## Reconnaissance d'image (photo)
+Bouton 📸 : prends en photo une **jaquette, une cartouche, une étiquette ou une console**. RetroVault utilise deux « yeux » qui travaillent ensemble :
+- **📖 Le texte** (toujours actif) : le texte visible est lu dans le navigateur (Tesseract.js, ~10 Mo au premier usage), puis cherché dans ta base, la base de consoles intégrée (58 consoles) et Wikidata. Les fautes de lecture sont tolérées (« COLOKF » → Color).
+- **👁️ L'image** (optionnel, à activer dans la fenêtre) : un modèle d'IA (CLIP, via Transformers.js) compare la photo à des descriptions de consoles et de supports de jeux. Il identifie une **console sans aucun texte lisible** et confirme la plateforme d'un jeu (cartouche, boîtier). Premier usage : téléchargement d'environ 150 Mo, une seule fois, avec ton accord ; l'analyse se fait sur ton appareil et **la photo n'est envoyée nulle part**. Si le modèle ne peut pas se charger, le texte reste analysé.
+
+Les résultats sont classés avec leur provenance (📖 texte, 👁️ image) et un niveau de confiance. Le meilleur remplit la fiche ; tu peux choisir un autre résultat, chercher par nom, et corriger tout à la main :
+- **Statut** : « J'ai » par défaut, ou « Manquant » ;
+- **Format** : **Loose / En boîte / Complet**, à choisir toi-même (un 2ᵉ clic retire le choix) ;
+- **Type** : 🎮 Jeu ou 🕹️ Console ;
+- puis **Ajouter à la collection**, ou **Ajouter et photo suivante** pour enchaîner (statut et format conservés).
+
+**Limites** : la lecture du texte demande une photo nette (pas de reflet) ; le modèle visuel distingue bien les consoles très différentes (Game Boy / PS2 / Dreamcast) mais moins bien les variantes proches (DS Lite / DSi). Il ne reconnaît pas un jeu précis sans titre lisible : c'est la plateforme qu'il confirme. Dans tous les cas, vérifie la fiche avant d'ajouter.
 
 ## Console ou jeu
 La collection est séparée en deux blocs bien distincts : **🕹️ Consoles** (par constructeur et année) puis **🎮 Jeux** (par plateforme). Même séparation dans la visionneuse des amis et dans le PDF.
@@ -142,8 +155,8 @@ Modèle de menaces et limites : voir `SECURITY.md`.
 **Clé RAWG historique** : l'ancienne clé (`56509a2b…`) est dans l'historique git public. Révoque-la sur rawg.io si elle est à toi, ou ignore-la si elle ne l'est pas : elle n'est plus utilisée.
 
 ## Si la page reste vide
-- Le badge **v13 ✓** à côté du logo confirme que le JavaScript a démarré. Sinon : Ctrl+Maj+R (rechargement forcé) ou navigation privée — GitHub Pages garde les fichiers en cache ~10 min. Une bannière rouge affiche l'erreur exacte.
-- Après chaque mise à jour, augmente le numéro `?v=13` (index.html et imports) pour forcer le rechargement.
+- Le badge **v14 ✓** à côté du logo confirme que le JavaScript a démarré. Sinon : Ctrl+Maj+R (rechargement forcé) ou navigation privée — GitHub Pages garde les fichiers en cache ~10 min. Une bannière rouge affiche l'erreur exacte.
+- Après chaque mise à jour, augmente le numéro `?v=14` (index.html et imports) pour forcer le rechargement.
 
 ## Stockage local bloqué
 Si ton navigateur bloque le stockage du site (navigation privée, « bloquer les cookies et données de sites »), l'app démarre quand même en **mémoire** avec un bandeau d'avertissement : les données ne sont pas conservées. Autorise le stockage pour le site, ou utilise un compte en ligne (Supabase).

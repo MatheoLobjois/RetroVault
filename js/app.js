@@ -1,21 +1,26 @@
 /**
  * App - Contrôleur principal (BD interne + RAWG.io direct + Multi-utilisateur)
  */
-import { StorageService } from './services/StorageService.js?v=13';
-import { AuthService } from './services/AuthService.js?v=13';
-import { CatalogService } from './services/CatalogService.js?v=13';
-import { ScannerService } from './services/ScannerService.js?v=13';
-import { createCloud } from './services/CloudService.js?v=13';
-import { PdfService } from './services/PdfService.js?v=13';
-import { checkPassword, passwordHint } from './passwordPolicy.js?v=13';
-import { FORMATS, FORMAT_KEYS, FORMAT_HELP, stripPriceLabel } from './formats.js?v=13';
-import { CollectionParserService } from './services/CollectionParserService.js?v=13';
-import { CollectionStore } from './store/CollectionStore.js?v=13';
+import { StorageService } from './services/StorageService.js?v=14';
+import { AuthService } from './services/AuthService.js?v=14';
+import { CatalogService } from './services/CatalogService.js?v=14';
+import { ScannerService } from './services/ScannerService.js?v=14';
+import { createCloud } from './services/CloudService.js?v=14';
+import { PdfService } from './services/PdfService.js?v=14';
+import { checkPassword, passwordHint } from './passwordPolicy.js?v=14';
+import { FORMATS, FORMAT_KEYS, FORMAT_HELP, stripPriceLabel } from './formats.js?v=14';
+import { VisionService } from './services/VisionService.js?v=14';
+import { rankRecognition, looksUnrelated } from './services/RecognitionService.js?v=14';
+import { CONSOLE_DB } from './data/consoles.js?v=14';
+import { CollectionParserService } from './services/CollectionParserService.js?v=14';
+import { CollectionStore } from './store/CollectionStore.js?v=14';
 
 const storage = new StorageService();
 const auth = new AuthService(storage);
 const catalogService = new CatalogService(storage);
 const cloud = createCloud();
+const vision = new VisionService();
+const VISION_KEY = 'rv_vision';
 
 let store = null;
 let currentCapturedImage = '';
@@ -254,16 +259,30 @@ function closeUserModal() {
   document.getElementById('user-modal').classList.remove('open');
 }
 
-function openScanModal() {
+/** Remet la fiche à zéro (statut « J'ai » par défaut). `keep` conserve statut et format pour enchaîner les ajouts. */
+function resetScanForm(keep = null) {
   scanToken += 1;
   currentCapturedImage = '';
   scanCandidates = [];
   scanSelected = -1;
   document.getElementById('scan-form').reset();
+  if (keep) {
+    document.getElementById('item-status').value = keep.status;
+    document.getElementById('item-format').value = keep.format;
+  }
+  syncSegments();
   document.getElementById('scan-search').value = '';
   document.getElementById('photo-preview').innerHTML = '<span class="muted">Aucune photo pour l\'instant</span>';
   setScanStatus('');
   renderCandidates();
+}
+
+function openScanModal() {
+  resetScanForm();
+  const on = visionEnabled();
+  document.getElementById('vision-toggle').checked = on;
+  setVisionStatus('');
+  if (on) ensureVision(); // consentement déjà donné : on prépare le modèle en arrière-plan
   document.getElementById('scan-modal').classList.add('open');
 }
 
@@ -298,6 +317,11 @@ function bindEvents() {
     const btn = e.target.closest('[data-cand]');
     if (btn) selectCandidate(Number(btn.dataset.cand));
   });
+  bindSegments();
+  document.getElementById('vision-toggle').addEventListener('change', (e) => {
+    try { localStorage.setItem(VISION_KEY, e.target.checked ? '1' : '0'); } catch { /* stockage bloqué : réglage valable pour cette session */ }
+    if (e.target.checked) ensureVision(); else setVisionStatus('');
+  });
   const runSearch = () => searchByName(document.getElementById('scan-search').value);
   document.getElementById('btn-scan-search').addEventListener('click', runSearch);
   document.getElementById('scan-search').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); runSearch(); } });
@@ -321,6 +345,12 @@ function bindEvents() {
     const condition = document.getElementById('item-condition').value.trim();
     const format = document.getElementById('item-format').value;
     await store.addOrSetStatus(catItem, status, { condition, image: currentCapturedImage, format });
+    if (e.submitter?.dataset.next) { // enchaîner : on garde « J'ai / Manquant » et le format, on rouvre l'appareil photo
+      resetScanForm({ status, format });
+      showToast(`"${title}" enregistré — photo suivante`);
+      document.getElementById('camera-input').click();
+      return;
+    }
     closeScanModal();
     store.setTab('explore');
     showToast(`"${title}" enregistré !`);
@@ -449,7 +479,57 @@ function fillFromHit(hit) {
   document.getElementById('item-platform').value = hit.platform || '';
   document.getElementById('item-year').value = hit.year || '';
   document.getElementById('item-collector').checked = Boolean(hit.isCollector);
+  syncSegments();
 }
+
+/** Boutons à choix : ils pilotent les <select> cachés (valeurs lues à l'ajout). */
+function syncSegments() {
+  document.querySelectorAll('.seg[data-seg-for]').forEach((seg) => {
+    const value = document.getElementById(seg.dataset.segFor).value;
+    seg.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.value === value));
+  });
+}
+
+function bindSegments() {
+  document.querySelectorAll('.seg[data-seg-for]').forEach((seg) => {
+    seg.addEventListener('click', (e) => {
+      const btn = e.target.closest('.seg-btn');
+      if (!btn) return;
+      const select = document.getElementById(seg.dataset.segFor);
+      // sur le format, un 2e clic retire le choix (« non précisé »)
+      select.value = seg.dataset.segToggle && select.value === btn.dataset.value ? '' : btn.dataset.value;
+      syncSegments();
+    });
+  });
+  document.getElementById('scan-form').addEventListener('reset', () => setTimeout(syncSegments));
+}
+
+const visionEnabled = () => { try { return localStorage.getItem(VISION_KEY) === '1'; } catch { return false; } };
+
+function setVisionStatus(msg) {
+  const el = document.getElementById('vision-status');
+  el.textContent = msg || '';
+  el.classList.toggle('hidden', !msg);
+}
+
+/** Charge le modèle d'IA (téléchargement la 1re fois). Ne lève jamais d'erreur : renvoie vrai si prêt. */
+async function ensureVision() {
+  if (vision.ready) return setVisionStatus('🧠 Reconnaissance visuelle prête'), true;
+  try {
+    await vision.load((e) => {
+      if (e.phase === 'download' && e.total) setVisionStatus(`Téléchargement du modèle d'IA : ${Math.round((e.loaded / e.total) * 100)} % (une seule fois)…`);
+      else if (e.phase === 'labels') setVisionStatus('Préparation de la reconnaissance visuelle…');
+    });
+    setVisionStatus('🧠 Reconnaissance visuelle prête');
+    return true;
+  } catch (err) {
+    console.warn(err);
+    setVisionStatus('Reconnaissance visuelle indisponible pour le moment : le texte de la photo est quand même analysé.');
+    return false;
+  }
+}
+
+const withTimeout = (promise, ms) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error('délai dépassé')), ms))]);
 
 function setScanStatus(msg, progress = null) {
   document.getElementById('scan-status').classList.toggle('hidden', !msg);
@@ -465,9 +545,11 @@ function renderCandidates() {
     const behind = i > 0 && score < scanCandidates[0].score - 0.15; // nettement moins bon que le premier
     const [label, cls] = behind ? ['Moins probable', 'low'] : score >= 0.85 ? ['Très probable', 'ok'] : score >= 0.6 ? ['Probable', 'mid'] : ['À vérifier', 'low'];
     const img = safeImage(item.image);
+    const src = scanCandidates[i].sources;
+    const chips = `${src?.text ? '<i>📖 texte</i>' : ''}${src?.image ? '<i>👁️ image</i>' : ''}`;
     return `<button type="button" class="cand${i === scanSelected ? ' selected' : ''}" data-cand="${i}">
       <span class="cand-thumb">${img ? `<img src="${escapeHTML(img)}" alt="" loading="lazy">` : (item.category === 'console' ? '🕹️' : '👾')}</span>
-      <span class="cand-info"><strong>${escapeHTML(item.title)}</strong><small>${escapeHTML(item.platform || '')}${item.year ? ` · ${escapeHTML(item.year)}` : ''}</small></span>
+      <span class="cand-info"><strong>${escapeHTML(item.title)}</strong><small>${escapeHTML(item.category === 'console' ? `Console · ${item.brand}` : item.platform || '')}${item.year ? ` · ${escapeHTML(item.year)}` : ''}<span class="cand-src">${chips}</span></small></span>
       <span class="cand-conf ${cls}">${label}</span></button>`;
   }).join('');
 }
@@ -480,28 +562,28 @@ function selectCandidate(i) {
   renderCandidates();
 }
 
-/** Cherche dans le catalogue local puis en ligne, classe selon `text`. Renvoie [{ item, score }]. */
-async function findCandidates(text, queries, token) {
-  const pool = [...store.state.catalog];
-  let ranked = ScannerService.rankCandidates(text, pool, { min: 0.5 });
+/** Cherche (catalogue local, base de consoles, puis en ligne) et classe selon le texte lu + l'avis de l'image. */
+async function findCandidates(text, queries, token, visionResult = null) {
+  const pool = [...store.state.catalog, ...CONSOLE_DB];
+  let ranked = rankRecognition(text, pool, visionResult, { min: queries.length ? 0.5 : 0.3 });
   for (const q of queries) {
     if (token !== scanToken || ranked[0]?.score >= 0.9) break;
     setScanStatus(`Recherche : « ${q} »…`);
     pool.push(...await catalogService.searchExternal(q));
-    ranked = ScannerService.rankCandidates(text, pool, { min: 0.3 });
+    ranked = rankRecognition(text, pool, visionResult, { min: 0.3 });
   }
   return token === scanToken ? ranked : [];
 }
 
-function showCandidates(ranked, token) {
+function showCandidates(ranked, token, emptyMessage = 'Rien trouvé automatiquement. Cherche par nom ci-dessous, ou remplis la fiche à la main.') {
   if (token !== scanToken) return;
   scanCandidates = ranked.slice(0, 5);
   scanSelected = -1;
   if (!scanCandidates.length) {
-    setScanStatus('Rien trouvé automatiquement. Cherche par nom ci-dessous, ou remplis la fiche à la main.');
+    setScanStatus(emptyMessage);
   } else if (scanCandidates[0].score >= 0.6) {
     selectCandidate(0);
-    setScanStatus(`Reconnu : ${scanCandidates[0].item.title}. Vérifie la fiche, corrige si besoin, puis ajoute.`);
+    setScanStatus(`Reconnu : ${scanCandidates[0].item.title}. Vérifie la fiche, corrige si besoin (jeu ou console, format…), puis ajoute.`);
   } else {
     setScanStatus('Je ne suis pas sûr : choisis le bon résultat ci-dessous, ou corrige la fiche.');
   }
@@ -522,7 +604,7 @@ async function searchByName(query) {
   }
 }
 
-/** Photo choisie : aperçu, lecture du texte, recherche, présélection du meilleur résultat. */
+/** Photo choisie : aperçu, lecture du texte + analyse visuelle (en parallèle), présélection du meilleur résultat. */
 async function onPhotoChosen(file) {
   if (!file) return;
   const token = ++scanToken;
@@ -542,23 +624,33 @@ async function onPhotoChosen(file) {
     best = Math.max(best, step);
     setScanStatus(m.status === 'recognizing text' ? 'Lecture du texte sur la photo…' : 'Préparation du lecteur (1re fois : ~10 Mo)…', best);
   };
-  setScanStatus('Analyse de la photo…', 0);
-  let text = '';
-  try {
-    text = await ScannerService.readText(file, onProgress);
-  } catch (err) {
-    console.warn(err);
-    if (token === scanToken) setScanStatus('Lecture automatique indisponible (hors ligne ?). Cherche le nom ci-dessous.');
-    return;
-  }
+  const useVision = document.getElementById('vision-toggle').checked;
+  setScanStatus(useVision ? 'Analyse de la photo (texte + image)…' : 'Analyse de la photo…', 0);
+
+  const textJob = ScannerService.readText(file, onProgress).catch((err) => { console.warn(err); return null; });
+  const visionJob = useVision
+    ? ensureVision().then((ok) => (ok ? withTimeout(vision.analyze(file), 120000) : null)).catch((err) => { console.warn(err); return null; })
+    : Promise.resolve(null);
+  const [text, seen] = await Promise.all([textJob, visionJob]);
   if (token !== scanToken) return;
-  const queries = ScannerService.textToQueries(text);
-  if (!queries.length) {
-    setScanStatus('Aucun texte lisible sur la photo. Rapproche-toi, évite les reflets, ou cherche par nom ci-dessous.');
+
+  if (text === null && !seen) {
+    return setScanStatus('Analyse automatique indisponible (hors ligne ?). Cherche le nom ci-dessous ou remplis la fiche.');
+  }
+  const queries = ScannerService.textToQueries(text || '');
+  const hasText = /\p{L}{3}/u.test(text || ''); // un texte « GAME BOY COLOR » suffit à identifier une console, même sans titre de jeu
+  if (!queries.length && !hasText && !seen) {
+    setScanStatus(useVision
+      ? 'Aucun texte lisible et rien reconnu visuellement. Cherche par nom ci-dessous.'
+      : 'Aucun texte lisible sur la photo. Active la reconnaissance visuelle pour identifier aussi les consoles sans texte, ou cherche par nom ci-dessous.');
     return document.getElementById('scan-search').focus();
   }
   try {
-    showCandidates(await findCandidates(text, queries, token), token);
+    const ranked = await findCandidates(text || '', queries, token, seen);
+    const unrelated = !queries.length && looksUnrelated(seen);
+    showCandidates(ranked, token, unrelated
+      ? 'Je ne reconnais ni jeu ni console sur cette photo. Cherche par nom ci-dessous.'
+      : 'Rien trouvé automatiquement. Cherche par nom ci-dessous, ou remplis la fiche à la main.');
   } catch (err) {
     console.warn(err);
     if (token === scanToken) setScanStatus('Recherche impossible (hors ligne ?). Remplis la fiche à la main.');
@@ -1057,7 +1149,7 @@ async function initCloudInBackground() {
     bindFriends();
     bindWishViewer();
     await store.init();
-    document.getElementById('app-version').textContent = 'v13 ✓';
+    document.getElementById('app-version').textContent = 'v14 ✓';
     window.__rvBooted = true;
     if (storage.fallbackReason) showStorageWarning(storage.fallbackReason);
     initCloudInBackground(); // en arrière-plan : n'empêche jamais l'affichage

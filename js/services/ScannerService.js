@@ -30,8 +30,14 @@ function levenshtein(a, b) {
 function near(a, b) {
   if (a === b) return true;
   const len = Math.max(a.length, b.length);
-  if (Math.min(a.length, b.length) < 5) return false;
-  return levenshtein(a, b) <= (len >= 8 ? 2 : 1);
+  const short = Math.min(a.length, b.length);
+  if (short < 5) return false;
+  const d = levenshtein(a, b);
+  if (d <= (len >= 8 ? 2 : 1)) return true;
+  if (len >= 6 && a[0] === b[0] && d <= 2) return true; // l'OCR abîme surtout la fin des mots (« COLOKF » pour « COLOR »)
+  let prefix = 0;
+  while (prefix < short && a[prefix] === b[prefix]) prefix++;
+  return prefix >= 4 && prefix >= 0.7 * short;
 }
 
 export class ScannerService {
@@ -93,7 +99,8 @@ export class ScannerService {
   /** Niveaux de gris + étirement du contraste (2 % - 98 %) sur une image de ~1600 px de large. */
   static async prepareForOcr(file) {
     const img = await ScannerService.#loadImage(file);
-    const scale = Math.min(1600 / img.width, 2);
+    // on ne rééchantillonne que si nécessaire : agrandir une photo déjà nette abîme les lettres
+    const scale = img.width > 1600 ? 1600 / img.width : img.width < 900 ? Math.min(1600 / img.width, 2) : 1;
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(img.width * scale));
     canvas.height = Math.max(1, Math.round(img.height * scale));
@@ -139,19 +146,25 @@ export class ScannerService {
     return [...new Set([pair, ...top.map((x) => x.l)])].filter((q) => q.length >= 4).slice(0, 4);
   }
 
-  /** 0 à 1 : part des mots importants du titre retrouvés (même mal lus) dans le texte, + bonus de plateforme. */
+  /** 0 à 1 : part des mots importants du nom (ou d'un alias) retrouvés, même mal lus, dans le texte + bonus de plateforme. */
   static score(ocrText, cand) {
     const ocr = norm(ocrText);
-    const ocrTokens = ocr.split(' ').filter((t) => t.length > 1);
-    const title = norm(cand.title).split(' ').filter((t) => t.length > 1 && !STOP.has(t));
-    if (!title.length || !ocrTokens.length) return 0;
-    let hit = 0;
-    for (const t of title) if (ocrTokens.some((o) => near(o, t))) hit++;
-    if (!hit) return 0;
-    let s = hit / title.length;
+    const keep = (t) => (t.length > 1 || /^\d$/.test(t));
+    const ocrTokens = ocr.split(' ').filter(keep);
+    if (!ocrTokens.length) return 0;
+    let best = { s: 0, hit: 0 };
+    for (const name of [cand.title, ...(cand.aliases || [])]) {
+      const tokens = norm(name).split(' ').filter((t) => keep(t) && !STOP.has(t));
+      if (!tokens.length) continue;
+      let hit = 0;
+      for (const t of tokens) if (ocrTokens.some((o) => near(o, t))) hit++;
+      if (hit && hit / tokens.length + hit * 0.001 > best.s) best = { s: hit / tokens.length + hit * 0.001, hit };
+    }
+    if (!best.hit) return 0;
+    let s = Math.floor(best.s * 1000) / 1000;
     const plat = norm(cand.platform);
     if (plat && PLATFORM_WORDS.some((p) => ocr.includes(p) && plat.includes(p))) s += 0.15;
-    return Math.min(1, s) + hit * 0.001; // à score égal, la fiche qui explique le plus de mots gagne
+    return Math.min(1, s) + best.hit * 0.001; // à score égal, la fiche qui explique le plus de mots gagne
   }
 
   /** Classe des fiches du catalogue selon le texte lu. Renvoie [{ item, score }] (meilleures d'abord). */

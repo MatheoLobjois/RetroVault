@@ -35,7 +35,7 @@ async function boot({ withIndexedDB = true, social = false, loggedOut = false } 
 test('e2e : parcours complet (recherche, ajout, import, panneau Données)', async () => {
   const w = await boot();
   const d = w.document;
-  assert.equal(d.getElementById('app-version').textContent, 'v13 ✓');
+  assert.equal(d.getElementById('app-version').textContent, 'v14 ✓');
   assert.ok(/Aucun élément/.test(d.getElementById('items-grid').innerHTML));
 
   const si = d.getElementById('search-input');
@@ -73,7 +73,7 @@ test('e2e : la vue « base de données » affiche contenu et source', async () =
 test("e2e : IndexedDB bloqué => l'app démarre quand même, avec avertissement", async () => {
   const w = await boot({ withIndexedDB: false });
   const d = w.document;
-  assert.equal(d.getElementById('app-version').textContent, 'v13 ✓');
+  assert.equal(d.getElementById('app-version').textContent, 'v14 ✓');
   assert.equal(w.__rvBooted, true);
   assert.ok(!d.getElementById('storage-warning').classList.contains('hidden'));
   d.getElementById('list-text-input').value = '[X] Tetris | Principal | PAL';
@@ -364,5 +364,81 @@ test('e2e : option d\'import « uniquement des jeux » puis reclassement automat
   assert.match(d.getElementById('toast').textContent, /2 élément/);
   d.getElementById('btn-reclassify').click(); await wait(300);
   assert.match(d.getElementById('toast').textContent, /Rien à corriger/);
+  w.close();
+});
+
+test('e2e : fiche d\'ajout — console trouvée par nom, J\'ai par défaut, format à la main, bloc Consoles, photo suivante', async () => {
+  const w = await boot();
+  const d = w.document;
+  d.getElementById('btn-open-scan').click(); await wait(100);
+
+  // valeurs par défaut : « J'ai », aucun format, « Jeu »
+  const active = (forId) => d.querySelector(`.seg[data-seg-for="${forId}"] .seg-btn.active`)?.dataset.value;
+  assert.equal(active('item-status'), 'owned');
+  assert.equal(active('item-format'), undefined);
+  assert.equal(active('item-category'), 'game');
+
+  // recherche par nom : la base de consoles intégrée répond, même hors ligne
+  const search = d.getElementById('scan-search');
+  search.value = 'game boy color';
+  d.getElementById('btn-scan-search').click(); await wait(500);
+  const cands = [...d.querySelectorAll('#scan-candidates .cand strong')].map((e) => e.textContent);
+  assert.equal(cands[0], 'Game Boy Color');
+  assert.equal(d.getElementById('item-title').value, 'Game Boy Color', 'fiche pré-remplie');
+  assert.equal(d.getElementById('item-category').value, 'console');
+  assert.equal(active('item-category'), 'console', 'le bouton « Console » est coché tout seul');
+  assert.equal(d.getElementById('item-year').value, '1998');
+  assert.equal(d.getElementById('item-platform').value, 'Game Boy Color');
+  assert.equal(active('item-status'), 'owned', 'toujours « J\'ai »');
+
+  // les gens précisent à la main : Complet (un 2e clic retire le choix)
+  const seg = (forId, value) => d.querySelector(`.seg[data-seg-for="${forId}"] [data-value="${value}"]`);
+  seg('item-format', 'complete').click();
+  assert.equal(d.getElementById('item-format').value, 'complete');
+  seg('item-format', 'complete').click();
+  assert.equal(d.getElementById('item-format').value, '', 'un 2e clic retire le format');
+  seg('item-format', 'boxed').click();
+  assert.equal(active('item-format'), 'boxed');
+
+  // correction à la main : ce n'est pas une console -> Jeu, puis on revient
+  seg('item-category', 'game').click();
+  assert.equal(d.getElementById('item-category').value, 'game');
+  seg('item-category', 'console').click();
+
+  // ajout puis « photo suivante » : le statut et le format sont conservés
+  let cameraOpened = 0;
+  d.getElementById('camera-input').addEventListener('click', (e) => { cameraOpened += 1; e.preventDefault(); });
+  seg('item-status', 'missing').click();
+  d.getElementById('scan-form').requestSubmit(d.querySelector('[data-next="1"]')); await wait(500);
+  assert.equal(cameraOpened, 1, 'l\'appareil photo se rouvre');
+  assert.ok(d.getElementById('scan-modal').classList.contains('open'));
+  assert.equal(d.getElementById('item-title').value, '', 'fiche vidée');
+  assert.equal(d.getElementById('item-status').value, 'missing', 'statut conservé');
+  assert.equal(d.getElementById('item-format').value, 'boxed', 'format conservé');
+  assert.equal(active('item-category'), 'game', 'type remis à « Jeu »');
+  d.getElementById('btn-close-scan').click(); await wait(100);
+
+  const cards = [...d.querySelectorAll('#items-grid .item-card')];
+  assert.equal(cards.length, 1);
+  assert.match(d.querySelector('#items-grid .grid-section.console').textContent, /Consoles/);
+  assert.match(cards[0].textContent, /Game Boy Color/);
+  assert.match(cards[0].textContent, /En boîte/);
+  w.close();
+});
+
+test('e2e : l\'interrupteur de reconnaissance visuelle se souvient du choix', async () => {
+  const w = await boot();
+  const d = w.document;
+  d.getElementById('btn-open-scan').click(); await wait(100);
+  const toggle = d.getElementById('vision-toggle');
+  assert.equal(toggle.checked, false, 'désactivée par défaut : aucun téléchargement sans accord');
+  assert.match(d.querySelector('.vision-toggle').textContent, /150 Mo/);
+  assert.match(d.querySelector('.vision-toggle').textContent, /nulle part/);
+  assert.equal(w.localStorage.getItem('rv_vision'), null);
+  toggle.checked = true; toggle.dispatchEvent(new w.Event('change', { bubbles: true })); await wait(200);
+  assert.equal(w.localStorage.getItem('rv_vision'), '1');
+  assert.ok(!d.getElementById('vision-status').classList.contains('hidden'), 'un message explique l\'état (téléchargement ou indisponible)');
+  toggle.checked = false; toggle.dispatchEvent(new w.Event('change', { bubbles: true })); await wait(50);
+  assert.equal(w.localStorage.getItem('rv_vision'), '0');
   w.close();
 });

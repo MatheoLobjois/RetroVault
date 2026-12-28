@@ -1,5 +1,5 @@
-import { FORMAT_KEYS } from '../formats.js?v=13';
-import { isHardwareTitle, cleanHardwareName } from '../hardware.js?v=13';
+import { FORMAT_KEYS } from '../formats.js?v=14';
+import { isHardwareTitle, cleanHardwareName } from '../hardware.js?v=14';
 
 /**
  * CollectionStore - Relie la base interne `catalog_db` (seed + cache RAWG.io)

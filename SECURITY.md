@@ -17,6 +17,10 @@ Utilise **Security > Report a vulnerability** (signalement privé GitHub) sur ce
 | Dépendances vulnérables | Dependabot (npm + GitHub Actions), `npm audit` en CI, actions épinglées par SHA |
 | Code vulnérable | ESLint (règles no-eval etc.), CodeQL `security-extended`, tests de sécurité automatisés |
 
+## Reconnaissance d'image
+- Le modèle d'IA est **désactivé par défaut** et ne se télécharge qu'avec l'accord de l'utilisateur (case à cocher, ~150 Mo). Les photos sont analysées **sur l'appareil** : aucune image n'est envoyée à un serveur.
+- Le code vient de `cdn.jsdelivr.net` (Transformers.js, version épinglée) et les poids du modèle de `huggingface.co` : ces hôtes sont autorisés dans la CSP (`script-src` / `connect-src`) et nulle part ailleurs. Un script ES chargé dynamiquement ne peut pas porter d'empreinte SRI : le risque de chaîne d'approvisionnement est réduit par l'épinglage de version, pas supprimé.
+
 ## Limites connues
 - SheetJS 0.18.5 (import `.xlsx`, version npm figée) a des CVE connues (pollution de prototype, ReDoS) : n'importe que **tes propres fichiers** ; taille limitée à 5 Mo.
 - GitHub Pages ne permet pas d'envoyer des en-têtes HTTP : la CSP est posée en `<meta>` (pas de `frame-ancestors`, donc pas de protection anti-clickjacking).

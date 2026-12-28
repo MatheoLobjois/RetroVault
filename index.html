@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0b0e14" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://www.gstatic.com 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://commons.wikimedia.org https://upload.wikimedia.org https://media.rawg.io; connect-src 'self' https://www.wikidata.org https://*.supabase.co wss://*.supabase.co https://*.googleapis.com wss://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebaseapp.com https://cdn.jsdelivr.net; frame-src https://*.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://www.gstatic.com 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://commons.wikimedia.org https://upload.wikimedia.org https://media.rawg.io; connect-src 'self' https://www.wikidata.org https://*.supabase.co wss://*.supabase.co https://*.googleapis.com wss://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebaseapp.com https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co; frame-src https://*.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <meta name="referrer" content="no-referrer" />
   <title>RetroVault — Collection Jeux, Consoles & Collectors</title>
   <link rel="stylesheet" href="css/styles.css" />
@@ -206,6 +206,15 @@
       </div>
       <p class="muted modal-lead">Photographie la jaquette, la tranche ou l'étiquette : RetroVault lit le texte, trouve le jeu ou la console et remplit la fiche. Tu peux tout corriger avant d'ajouter.</p>
 
+      <label class="vision-toggle">
+        <input id="vision-toggle" type="checkbox" />
+        <span>
+          <strong>🧠 Reconnaissance visuelle (IA)</strong>
+          <small>Identifie aussi les consoles et les jeux sans texte lisible. Un modèle (~150 Mo) est téléchargé une seule fois ; l'analyse se fait sur ton appareil, la photo n'est envoyée nulle part.</small>
+        </span>
+      </label>
+      <p id="vision-status" class="vision-status hidden" role="status"></p>
+
       <div id="photo-preview" class="preview-box">
         <span class="muted">Aucune photo pour l'instant</span>
       </div>
@@ -240,13 +249,35 @@
           <input id="item-title" class="input-field" type="text" required maxlength="120" placeholder="Ex : Game Boy Advance SP" />
         </div>
 
+        <div class="form-group">
+          <label>Statut</label>
+          <div class="seg" data-seg-for="item-status">
+            <button type="button" class="seg-btn active" data-value="owned">✓ J'ai</button>
+            <button type="button" class="seg-btn" data-value="missing">☆ Manquant</button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Format <span class="muted">(Loose = sans boîte · En boîte = sans notice · Complet = boîte + notice)</span></label>
+          <div class="seg seg-3" data-seg-for="item-format" data-seg-toggle="1">
+            <button type="button" class="seg-btn" data-value="loose">Loose</button>
+            <button type="button" class="seg-btn" data-value="boxed">En boîte</button>
+            <button type="button" class="seg-btn" data-value="complete">Complet</button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>C'est un…</label>
+          <div class="seg" data-seg-for="item-category">
+            <button type="button" class="seg-btn active" data-value="game">🎮 Jeu</button>
+            <button type="button" class="seg-btn" data-value="console">🕹️ Console</button>
+          </div>
+        </div>
+
         <div class="form-row">
           <div class="form-group">
-            <label for="item-category">Catégorie</label>
-            <select id="item-category" class="select-field">
-              <option value="game">Jeu</option>
-              <option value="console">Console</option>
-            </select>
+            <label for="item-platform">Plateforme</label>
+            <input id="item-platform" class="input-field" type="text" maxlength="60" placeholder="Ex : Wii, SNES…" />
           </div>
           <div class="form-group">
             <label for="item-brand">Constructeur</label>
@@ -263,37 +294,13 @@
 
         <div class="form-row">
           <div class="form-group">
-            <label for="item-platform">Plateforme</label>
-            <input id="item-platform" class="input-field" type="text" maxlength="60" placeholder="Ex : Wii, SNES…" />
-          </div>
-          <div class="form-group">
-            <label for="item-status">Statut</label>
-            <select id="item-status" class="select-field">
-              <option value="owned">✓ J'ai</option>
-              <option value="missing">☆ Manquant</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="form-row">
-          <div class="form-group">
             <label for="item-year">Année</label>
             <input id="item-year" class="input-field" type="number" min="1950" max="2100" placeholder="2011" />
           </div>
           <div class="form-group">
-            <label for="item-condition">État / région</label>
+            <label for="item-condition">Région / état</label>
             <input id="item-condition" class="input-field" type="text" maxlength="60" placeholder="PAL, NTSC-J…" />
           </div>
-        </div>
-
-        <div class="form-group">
-          <label for="item-format">Format <span class="muted">(Loose = sans boîte · En boîte = sans notice · Complet = boîte + notice)</span></label>
-          <select id="item-format" class="select-field">
-            <option value="">Non précisé</option>
-            <option value="loose">Loose</option>
-            <option value="boxed">En boîte</option>
-            <option value="complete">Complet</option>
-          </select>
         </div>
 
         <label class="check-row">
@@ -301,7 +308,16 @@
           <span>Édition Collector</span>
         </label>
 
-        <button type="submit" class="btn btn-primary btn-block">➕ Ajouter à la collection</button>
+        <div class="visually-hidden" aria-hidden="true">
+          <select id="item-status" tabindex="-1"><option value="owned">J'ai</option><option value="missing">Manquant</option></select>
+          <select id="item-format" tabindex="-1"><option value="">Non précisé</option><option value="loose">Loose</option><option value="boxed">En boîte</option><option value="complete">Complet</option></select>
+          <select id="item-category" tabindex="-1"><option value="game">Jeu</option><option value="console">Console</option></select>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary btn-block">➕ Ajouter à la collection</button>
+          <button type="submit" class="btn btn-ghost btn-block" data-next="1">➕ Ajouter et photo suivante</button>
+        </div>
       </form>
     </div>
   </div>
@@ -372,7 +388,7 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="js/boot-guard.js?v=13"></script>
-  <script type="module" src="js/app.js?v=13"></script>
+  <script src="js/boot-guard.js?v=14"></script>
+  <script type="module" src="js/app.js?v=14"></script>
 </body>
 </html>

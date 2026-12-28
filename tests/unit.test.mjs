@@ -11,6 +11,9 @@ import { SupabaseCloudService, normalizeSupabaseUrl } from '../js/services/Supab
 import { PdfService } from '../js/services/PdfService.js';
 import { StorageService } from '../js/services/StorageService.js';
 import { ScannerService } from '../js/services/ScannerService.js';
+import { VisionService, buildVisionLabels } from '../js/services/VisionService.js';
+import { rankRecognition, looksUnrelated, visionSignal } from '../js/services/RecognitionService.js';
+import { CONSOLE_DB, MEDIA, mediaKeyFor, consoleDbIdFor } from '../js/data/consoles.js';
 import { isHardwareTitle, cleanHardwareName } from '../js/hardware.js';
 
 /* ---------- Import de collections ---------- */
@@ -215,6 +218,16 @@ test('photo : le bon jeu est reconnu, même avec des fautes de lecture', () => {
   assert.equal(best('lorem ipsum 1234 sans rapport'), undefined, 'texte sans rapport : aucun faux positif');
 });
 
+test('photo : lettres abîmées en fin de mot tolérées, sans faux positifs', () => {
+  assert.equal(rankRecognition('GAME BOY COLOKF\nNintendo', CONSOLE_DB, null)[0].item.title, 'Game Boy Color');
+  assert.equal(rankRecognition('GAME BOY POCKFT', CONSOLE_DB, null)[0].item.title, 'Game Boy Pocket');
+  assert.equal(rankRecognition('SUPER NINTENDO', CONSOLE_DB, null)[0].item.title, 'Super Nintendo (SNES)');
+  assert.equal(rankRecognition('SONY PLAYSTATIO', CONSOLE_DB, null)[0].item.brand, 'Sony');
+  // des mots voisins mais différents ne doivent pas se confondre
+  assert.equal(ScannerService.score('ROCKET LEAGUE', { title: 'Pocket Monsters', platform: '' }) < 0.6, true);
+  assert.equal(ScannerService.score('MARIO KART', { title: 'Mario Party', platform: '' }) < 0.6, true);
+});
+
 test('photo : requêtes de recherche sans les lignes génériques', () => {
   const q = ScannerService.textToQueries('POKEMON\n\nVERSION ROUGE\nNintendo\n©1999 xx\nGAME BOY');
   assert.equal(q[0], 'POKEMON VERSION ROUGE');
@@ -271,4 +284,129 @@ test('import : option « consoles / jeux » et détection par section', () => {
   assert.equal(legacy.entry.condition, 'PAL');
   assert.equal(legacy.entry.priceLoose, '25 €');
   assert.equal(legacy.catalogItem.category, 'game');
+});
+
+/* ---------- Base de consoles ---------- */
+test('base de consoles : cohérente (ids uniques, années plausibles, marques connues)', () => {
+  assert.ok(CONSOLE_DB.length >= 50);
+  assert.equal(new Set(CONSOLE_DB.map((c) => c.id)).size, CONSOLE_DB.length);
+  for (const c of CONSOLE_DB) {
+    assert.ok(c.year >= 1970 && c.year <= 2026, c.title);
+    assert.ok(['Nintendo', 'Sega', 'Sony', 'Microsoft', 'Atari', 'Autre'].includes(c.brand), c.title);
+    assert.equal(c.category, 'console');
+    assert.ok(c.prompt.length > 8 && c.aliases.length > 0, c.title);
+  }
+  assert.equal(mediaKeyFor('Nintendo Game Boy Color'), 'game boy color');
+  assert.equal(mediaKeyFor('Wii U'), 'wii u');
+  assert.equal(mediaKeyFor('Wii'), 'wii');
+  assert.equal(mediaKeyFor('PlayStation 2'), 'playstation 2');
+  assert.equal(mediaKeyFor('Plateforme inconnue'), null);
+  assert.equal(consoleDbIdFor('SNES'), 'console-super-nintendo-snes');
+  assert.equal(new Set(MEDIA.map((m) => m.key)).size, MEDIA.length);
+});
+
+/* ---------- Reconnaissance : fusion texte + image ---------- */
+const bestConsole = (text, vision) => rankRecognition(text, CONSOLE_DB, vision)[0];
+
+test('reconnaissance : une console est reconnue par son texte seul, la variante précise gagne', () => {
+  assert.equal(bestConsole('GAME BOY COLOR\nNintendo').item.title, 'Game Boy Color');
+  assert.equal(bestConsole('PlayStation 2').item.title, 'Sony PlayStation 2');
+  assert.equal(bestConsole('SEGA Dreamcast').item.title, 'Sega Dreamcast');
+  assert.equal(bestConsole('SUPER NINTENDO\nENTERTAINMENT SYSTEM').item.title, 'Super Nintendo (SNES)');
+  assert.equal(rankRecognition('lorem ipsum', CONSOLE_DB, null).length, 0);
+});
+
+test('reconnaissance : sans aucun texte, l\'image seule peut identifier une console', () => {
+  const vision = { consoles: { 'console-game-boy-color': 0.82, 'console-game-boy': 0.1 }, platforms: {}, other: 0.01 };
+  const r = rankRecognition('', CONSOLE_DB, vision);
+  assert.equal(r[0].item.title, 'Game Boy Color');
+  assert.ok(r[0].sources.image && !r[0].sources.text);
+  assert.ok(r[0].score > 0.6);
+  assert.equal(rankRecognition('', CONSOLE_DB, { consoles: { 'console-game-boy-color': 0.1 }, platforms: {}, other: 0 }).length, 0, 'image trop incertaine : on ne devine pas');
+});
+
+test('reconnaissance : texte et image d\'accord renforcent le score ; l\'image confirme la plateforme d\'un jeu', () => {
+  const textOnly = rankRecognition('GAME BOY COLOR', CONSOLE_DB, null).find((x) => x.item.title === 'Game Boy Color');
+  const both = rankRecognition('GAME BOY COLOR', CONSOLE_DB, { consoles: { 'console-game-boy-color': 0.9 }, platforms: {}, other: 0 }).find((x) => x.item.title === 'Game Boy Color');
+  assert.ok(both.score >= textOnly.score && both.sources.image && both.sources.text);
+
+  const games = [{ title: 'Sonic The Hedgehog 2', platform: 'Mega Drive', category: 'game' }, { title: 'Sonic The Hedgehog 2', platform: 'Master System', category: 'game' }];
+  const r = rankRecognition('SONIC THE HEDGEHOG 2', games, { consoles: {}, platforms: { 'master system': 0.8, 'mega drive': 0.05 }, other: 0 });
+  assert.equal(r[0].item.platform, 'Master System', 'l\'aspect du boîtier tranche entre deux plateformes');
+  assert.equal(visionSignal(games[0], { consoles: {}, platforms: { 'mega drive': 0.4 } }), 0.4);
+  assert.equal(rankRecognition('', games, { consoles: {}, platforms: { 'mega drive': 0.9 }, other: 0 }).length, 0, 'un jeu exige un titre lisible');
+  assert.equal(looksUnrelated({ other: 0.8 }), true);
+  assert.equal(looksUnrelated(null), false);
+});
+
+test('reconnaissance : sur une jaquette de jeu, la console citée dessus passe derrière le jeu', () => {
+  const pool = [...CATALOG, ...CONSOLE_DB];
+  const cover = rankRecognition('POKEMON\nVERSION ROUGE\nNintendo GAME BOY', pool, null);
+  assert.equal(cover[0].item.title, 'Pokémon Version Rouge');
+  const gb = cover.find((r) => r.item.title === 'Game Boy');
+  assert.ok(!gb || gb.score < 0.6, 'la console « Game Boy » n\'est plus « très probable »');
+  // une photo de console (texte = nom de la console) reste, elle, une console
+  assert.equal(rankRecognition('GAME BOY COLOR\nNintendo', pool, null)[0].item.title, 'Game Boy Color');
+  // si l'image confirme que c'est bien la console, on la garde
+  const seen = { consoles: { 'console-game-boy': 0.8 }, platforms: {}, other: 0 };
+  assert.ok(rankRecognition('POKEMON VERSION ROUGE GAME BOY', pool, seen).some((r) => r.item.title === 'Game Boy' && r.sources.image));
+});
+
+/* ---------- VisionService (faux modèle : le vrai CLIP se télécharge dans le navigateur) ---------- */
+function fakeEngine() {
+  const D = 24;
+  const vecOf = (text) => { let h = 7; const v = []; for (let i = 0; i < D; i++) { for (const ch of `${text}#${i}`) h = (h * 31 + ch.charCodeAt(0)) >>> 0; v.push(((h % 2000) / 1000) - 1); } return v; };
+  const tensor = (rows) => ({ dims: [rows.length, D], data: Float32Array.from(rows.flat()) });
+  const calls = { textBatches: 0, images: 0, downloads: [] };
+  return {
+    calls, vecOf,
+    loader: async () => ({
+      env: {},
+      AutoTokenizer: { from_pretrained: async () => (texts) => ({ texts }) },
+      CLIPTextModelWithProjection: { from_pretrained: async (_m, o) => { o.progress_callback({ status: 'progress', file: 'text.onnx', loaded: 30, total: 60 }); return async (i) => { calls.textBatches += 1; return { text_embeds: tensor(i.texts.map(vecOf)) }; }; } },
+      AutoProcessor: { from_pretrained: async () => async (image) => ({ image }) },
+      CLIPVisionModelWithProjection: { from_pretrained: async (_m, o) => { o.progress_callback({ status: 'progress', file: 'vision.onnx', loaded: 90, total: 140 }); return async ({ image }) => { calls.images += 1; return { image_embeds: tensor([image.vec]) }; }; } },
+      RawImage: { fromBlob: async (b) => ({ vec: b.vec }) }
+    })
+  };
+}
+
+test('VisionService : étiquettes, téléchargement suivi, analyse et probabilités', async () => {
+  const labels = buildVisionLabels();
+  assert.equal(labels.filter((l) => l.kind === 'console').length, CONSOLE_DB.length);
+  assert.equal(labels.filter((l) => l.kind === 'media').length, MEDIA.length);
+  assert.ok(labels.some((l) => l.kind === 'other'));
+
+  const eng = fakeEngine();
+  const vision = new VisionService({ loader: eng.loader });
+  const events = [];
+  assert.equal(vision.ready, false);
+  await Promise.all([vision.load((e) => events.push(e)), vision.load()]); // deux appels simultanés : un seul chargement
+  assert.equal(vision.ready, true);
+  assert.deepEqual(events.filter((e) => e.phase === 'download').at(-1), { phase: 'download', loaded: 120, total: 200 }, 'progression cumulée de tous les fichiers');
+  assert.ok(events.some((e) => e.phase === 'labels'));
+  assert.equal(eng.calls.textBatches, Math.ceil(labels.length / 32), 'étiquettes encodées par lots, une seule fois');
+
+  // une photo dont l'empreinte ressemble à « Game Boy Color » (+ bruit léger)
+  const gbc = labels.find((l) => l.id === 'console-game-boy-color');
+  const photo = { vec: eng.vecOf(gbc.prompt).map((x, i) => x + (i % 3 === 0 ? 0.02 : -0.02)) };
+  const res = await vision.analyze(photo);
+  assert.equal(res.top[0].id, 'console-game-boy-color');
+  assert.ok(res.consoles['console-game-boy-color'] > 0.9);
+  const total = Object.values(res.consoles).reduce((a, b) => a + b, 0) + Object.values(res.platforms).reduce((a, b) => a + b, 0) + res.other;
+  assert.ok(Math.abs(total - 1) < 1e-6, 'les probabilités somment à 1');
+  assert.equal(eng.calls.textBatches, Math.ceil(labels.length / 32), 'aucun ré-encodage des étiquettes à chaque photo');
+
+  const sims = await vision.scoreTexts(res.embedding, [gbc.prompt, 'a photo of a banana']);
+  assert.ok(sims[0] > sims[1] && sims[0] > 0.9);
+  await assert.rejects(new VisionService({ loader: eng.loader }).analyze(photo), /non chargé/);
+});
+
+test('VisionService : un échec de chargement est signalé puis on peut réessayer', async () => {
+  let attempts = 0;
+  const eng = fakeEngine();
+  const vision = new VisionService({ loader: async () => { attempts += 1; if (attempts === 1) throw new Error('réseau coupé'); return eng.loader(); } });
+  await assert.rejects(vision.load(), /réseau coupé/);
+  await vision.load();
+  assert.equal(vision.ready, true);
 });
